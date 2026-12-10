@@ -1,45 +1,45 @@
 {
   "schema_version": 2,
   "last_email": {
-    "sent_at": "2026-12-08T19:22:03.256793-05:00",
-    "scan_started_at": "2026-12-08T19:15:03.513666-05:00",
+    "sent_at": "2026-12-09T23:32:24.730135-05:00",
+    "scan_started_at": "2026-12-09T23:26:13.153384-05:00",
     "stocks": [
       {
         "ticker": "NOW",
-        "session": "2026-12-08",
-        "z_score": -3.1342,
+        "session": "2026-12-09",
+        "z_score": -3.2028,
         "bucket": "50B+",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "INTU",
-        "session": "2026-12-08",
-        "z_score": -3.0998,
+        "session": "2026-12-09",
+        "z_score": -3.0777,
         "bucket": "50B+",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
-        "ticker": "GLPI",
-        "session": "2026-12-08",
-        "z_score": -3.0127,
+        "ticker": "ROL",
+        "session": "2026-12-09",
+        "z_score": -3.0887,
         "bucket": "10-25B",
         "alert_level": "-3σ",
-        "new_or_worsened": true
+        "new_or_worsened": false
       },
       {
         "ticker": "DOX",
-        "session": "2026-12-08",
-        "z_score": -3.677,
+        "session": "2026-12-09",
+        "z_score": -3.6849,
         "bucket": "2-5B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "PFSI",
-        "session": "2026-12-08",
-        "z_score": -3.36,
+        "session": "2026-12-09",
+        "z_score": -3.3252,
         "bucket": "2-5B",
         "alert_level": "-3σ",
         "new_or_worsened": false
@@ -47,10 +47,9 @@
     ],
     "displayed_count": 5,
     "total_active_signals": 5,
-    "new_or_worsened_count": 1,
+    "new_or_worsened_count": 0,
     "scan_complete": false,
     "failed_buckets": [
-      "2-5B",
       "10-25B"
     ]
   }
