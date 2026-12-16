@@ -1,55 +1,136 @@
 {
   "schema_version": 2,
   "last_email": {
-    "sent_at": "2026-12-09T23:32:24.730135-05:00",
-    "scan_started_at": "2026-12-09T23:26:13.153384-05:00",
+    "sent_at": "2026-12-16T16:58:47.138897-05:00",
+    "scan_started_at": "2026-12-16T16:53:32.892253-05:00",
     "stocks": [
       {
         "ticker": "NOW",
-        "session": "2026-12-09",
-        "z_score": -3.2028,
+        "session": "2026-12-16",
+        "z_score": -3.4333,
         "bucket": "50B+",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "INTU",
-        "session": "2026-12-09",
-        "z_score": -3.0777,
+        "session": "2026-12-16",
+        "z_score": -3.1567,
         "bucket": "50B+",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
+        "ticker": "TMUS",
+        "session": "2026-12-16",
+        "z_score": -2.969,
+        "bucket": "50B+",
+        "alert_level": "-2.75σ",
+        "new_or_worsened": true
+      },
+      {
+        "ticker": "SYK",
+        "session": "2026-12-16",
+        "z_score": -2.7952,
+        "bucket": "50B+",
+        "alert_level": "-2.75σ",
+        "new_or_worsened": true
+      },
+      {
+        "ticker": "LPLA",
+        "session": "2026-12-16",
+        "z_score": -3.609,
+        "bucket": "10-25B",
+        "alert_level": "-3σ",
+        "new_or_worsened": true
+      },
+      {
+        "ticker": "NVR",
+        "session": "2026-12-16",
+        "z_score": -3.4036,
+        "bucket": "10-25B",
+        "alert_level": "-3σ",
+        "new_or_worsened": true
+      },
+      {
         "ticker": "ROL",
-        "session": "2026-12-09",
-        "z_score": -3.0887,
+        "session": "2026-12-16",
+        "z_score": -3.2591,
         "bucket": "10-25B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
+        "ticker": "XYL",
+        "session": "2026-12-16",
+        "z_score": -3.123,
+        "bucket": "10-25B",
+        "alert_level": "-3σ",
+        "new_or_worsened": true
+      },
+      {
+        "ticker": "GGG",
+        "session": "2026-12-16",
+        "z_score": -3.0889,
+        "bucket": "10-25B",
+        "alert_level": "-3σ",
+        "new_or_worsened": false
+      },
+      {
+        "ticker": "DKS",
+        "session": "2026-12-16",
+        "z_score": -3.0741,
+        "bucket": "10-25B",
+        "alert_level": "-3σ",
+        "new_or_worsened": true
+      },
+      {
+        "ticker": "WSO",
+        "session": "2026-12-16",
+        "z_score": -3.0152,
+        "bucket": "10-25B",
+        "alert_level": "-3σ",
+        "new_or_worsened": true
+      },
+      {
         "ticker": "DOX",
-        "session": "2026-12-09",
-        "z_score": -3.6849,
+        "session": "2026-12-16",
+        "z_score": -3.6409,
+        "bucket": "2-5B",
+        "alert_level": "-3σ",
+        "new_or_worsened": false
+      },
+      {
+        "ticker": "POST",
+        "session": "2026-12-16",
+        "z_score": -3.3676,
         "bucket": "2-5B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "PFSI",
-        "session": "2026-12-09",
-        "z_score": -3.3252,
+        "session": "2026-12-16",
+        "z_score": -3.2755,
         "bucket": "2-5B",
         "alert_level": "-3σ",
         "new_or_worsened": false
+      },
+      {
+        "ticker": "UFPI",
+        "session": "2026-12-16",
+        "z_score": -3.1046,
+        "bucket": "2-5B",
+        "alert_level": "-3σ",
+        "new_or_worsened": true
       }
     ],
-    "displayed_count": 5,
-    "total_active_signals": 5,
-    "new_or_worsened_count": 0,
+    "displayed_count": 15,
+    "total_active_signals": 15,
+    "new_or_worsened_count": 8,
     "scan_complete": false,
     "failed_buckets": [
+      "2-5B",
       "10-25B"
     ]
   }
