@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "last_email": {
-    "sent_at": "2026-12-16T16:58:47.138897-05:00",
-    "scan_started_at": "2026-12-16T16:53:32.892253-05:00",
+    "sent_at": "2026-12-17T13:36:41.148887-05:00",
+    "scan_started_at": "2026-12-17T13:34:16.018504-05:00",
     "stocks": [
       {
         "ticker": "NOW",
@@ -26,7 +26,7 @@
         "z_score": -2.969,
         "bucket": "50B+",
         "alert_level": "-2.75σ",
-        "new_or_worsened": true
+        "new_or_worsened": false
       },
       {
         "ticker": "SYK",
@@ -34,7 +34,7 @@
         "z_score": -2.7952,
         "bucket": "50B+",
         "alert_level": "-2.75σ",
-        "new_or_worsened": true
+        "new_or_worsened": false
       },
       {
         "ticker": "LPLA",
@@ -42,7 +42,7 @@
         "z_score": -3.609,
         "bucket": "10-25B",
         "alert_level": "-3σ",
-        "new_or_worsened": true
+        "new_or_worsened": false
       },
       {
         "ticker": "NVR",
@@ -50,7 +50,7 @@
         "z_score": -3.4036,
         "bucket": "10-25B",
         "alert_level": "-3σ",
-        "new_or_worsened": true
+        "new_or_worsened": false
       },
       {
         "ticker": "ROL",
@@ -66,7 +66,7 @@
         "z_score": -3.123,
         "bucket": "10-25B",
         "alert_level": "-3σ",
-        "new_or_worsened": true
+        "new_or_worsened": false
       },
       {
         "ticker": "GGG",
@@ -82,7 +82,7 @@
         "z_score": -3.0741,
         "bucket": "10-25B",
         "alert_level": "-3σ",
-        "new_or_worsened": true
+        "new_or_worsened": false
       },
       {
         "ticker": "WSO",
@@ -90,7 +90,7 @@
         "z_score": -3.0152,
         "bucket": "10-25B",
         "alert_level": "-3σ",
-        "new_or_worsened": true
+        "new_or_worsened": false
       },
       {
         "ticker": "DOX",
@@ -122,16 +122,15 @@
         "z_score": -3.1046,
         "bucket": "2-5B",
         "alert_level": "-3σ",
-        "new_or_worsened": true
+        "new_or_worsened": false
       }
     ],
     "displayed_count": 15,
     "total_active_signals": 15,
-    "new_or_worsened_count": 8,
+    "new_or_worsened_count": 0,
     "scan_complete": false,
     "failed_buckets": [
-      "2-5B",
-      "10-25B"
+      "2-5B"
     ]
   }
 }
