@@ -1,136 +1,106 @@
 {
   "schema_version": 2,
   "last_email": {
-    "sent_at": "2026-12-18T13:20:39.333821-05:00",
-    "scan_started_at": "2026-12-18T13:16:28.792195-05:00",
+    "sent_at": "2026-12-21T16:52:23.852174-05:00",
+    "scan_started_at": "2026-12-21T16:47:29.834050-05:00",
     "stocks": [
       {
         "ticker": "NOW",
-        "session": "2026-12-17",
-        "z_score": -3.3089,
+        "session": "2026-12-21",
+        "z_score": -3.3072,
         "bucket": "50B+",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "INTU",
-        "session": "2026-12-17",
-        "z_score": -3.1111,
+        "session": "2026-12-21",
+        "z_score": -3.071,
         "bucket": "50B+",
         "alert_level": "-3σ",
-        "new_or_worsened": false
-      },
-      {
-        "ticker": "TMUS",
-        "session": "2026-12-17",
-        "z_score": -2.8581,
-        "bucket": "50B+",
-        "alert_level": "-2.75σ",
         "new_or_worsened": false
       },
       {
         "ticker": "SYK",
-        "session": "2026-12-17",
-        "z_score": -2.8,
+        "session": "2026-12-21",
+        "z_score": -2.7693,
         "bucket": "50B+",
         "alert_level": "-2.75σ",
         "new_or_worsened": false
       },
       {
-        "ticker": "LPLA",
-        "session": "2026-12-17",
-        "z_score": -3.2984,
-        "bucket": "10-25B",
-        "alert_level": "-3σ",
-        "new_or_worsened": false
-      },
-      {
         "ticker": "NVR",
-        "session": "2026-12-17",
-        "z_score": -3.2879,
+        "session": "2026-12-21",
+        "z_score": -3.4651,
         "bucket": "10-25B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
-        "ticker": "WSO-B",
-        "session": "2026-12-17",
-        "z_score": -3.2229,
-        "bucket": "10-25B",
-        "alert_level": "-3σ",
-        "new_or_worsened": true
-      },
-      {
-        "ticker": "ROL",
-        "session": "2026-12-17",
-        "z_score": -3.1913,
+        "ticker": "LPLA",
+        "session": "2026-12-21",
+        "z_score": -3.2343,
         "bucket": "10-25B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "WSO",
-        "session": "2026-12-17",
-        "z_score": -3.1447,
+        "session": "2026-12-21",
+        "z_score": -3.0678,
         "bucket": "10-25B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "DKS",
-        "session": "2026-12-17",
-        "z_score": -3.0671,
+        "session": "2026-12-21",
+        "z_score": -3.0197,
         "bucket": "10-25B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
-        "ticker": "GGG",
-        "session": "2026-12-17",
-        "z_score": -3.018,
+        "ticker": "LEN",
+        "session": "2026-12-21",
+        "z_score": -3.0093,
         "bucket": "10-25B",
         "alert_level": "-3σ",
-        "new_or_worsened": false
+        "new_or_worsened": true
       },
       {
         "ticker": "DOX",
-        "session": "2026-12-17",
-        "z_score": -3.5252,
+        "session": "2026-12-21",
+        "z_score": -3.3959,
         "bucket": "2-5B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "POST",
-        "session": "2026-12-17",
-        "z_score": -3.3527,
-        "bucket": "2-5B",
-        "alert_level": "-3σ",
-        "new_or_worsened": false
-      },
-      {
-        "ticker": "PFSI",
-        "session": "2026-12-17",
-        "z_score": -3.1967,
+        "session": "2026-12-21",
+        "z_score": -3.3674,
         "bucket": "2-5B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "UFPI",
-        "session": "2026-12-17",
-        "z_score": -3.0609,
+        "session": "2026-12-21",
+        "z_score": -3.069,
         "bucket": "2-5B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       }
     ],
-    "displayed_count": 15,
-    "total_active_signals": 15,
+    "displayed_count": 11,
+    "total_active_signals": 11,
     "new_or_worsened_count": 1,
     "scan_complete": false,
     "failed_buckets": [
-      "2-5B"
+      "2-5B",
+      "5-10B",
+      "10-25B"
     ]
   }
 }
