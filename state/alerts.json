@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "last_email": {
-    "sent_at": "2026-12-21T16:52:23.852174-05:00",
-    "scan_started_at": "2026-12-21T16:47:29.834050-05:00",
+    "sent_at": "2026-12-22T15:01:35.771815-05:00",
+    "scan_started_at": "2026-12-22T14:59:19.342461-05:00",
     "stocks": [
       {
         "ticker": "NOW",
@@ -45,6 +45,14 @@
         "new_or_worsened": false
       },
       {
+        "ticker": "WSO-B",
+        "session": "2026-12-21",
+        "z_score": -3.1516,
+        "bucket": "10-25B",
+        "alert_level": "-3σ",
+        "new_or_worsened": false
+      },
+      {
         "ticker": "WSO",
         "session": "2026-12-21",
         "z_score": -3.0678,
@@ -66,7 +74,7 @@
         "z_score": -3.0093,
         "bucket": "10-25B",
         "alert_level": "-3σ",
-        "new_or_worsened": true
+        "new_or_worsened": false
       },
       {
         "ticker": "DOX",
@@ -93,14 +101,12 @@
         "new_or_worsened": false
       }
     ],
-    "displayed_count": 11,
-    "total_active_signals": 11,
-    "new_or_worsened_count": 1,
+    "displayed_count": 12,
+    "total_active_signals": 12,
+    "new_or_worsened_count": 0,
     "scan_complete": false,
     "failed_buckets": [
-      "2-5B",
-      "5-10B",
-      "10-25B"
+      "5-10B"
     ]
   }
 }
