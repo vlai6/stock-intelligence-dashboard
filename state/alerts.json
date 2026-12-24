@@ -1,19 +1,82 @@
 {
   "schema_version": 2,
   "last_email": {
-    "sent_at": "2026-12-23T14:44:32.866654-05:00",
-    "scan_started_at": "2026-12-23T14:40:19.920303-05:00",
-    "stocks": [],
-    "displayed_count": 0,
-    "total_active_signals": 0,
+    "sent_at": "2026-12-24T14:41:42.100920-05:00",
+    "scan_started_at": "2026-12-24T14:38:12.887803-05:00",
+    "stocks": [
+      {
+        "ticker": "NOW",
+        "session": "2026-12-24",
+        "z_score": -3.2183,
+        "bucket": "50B+",
+        "alert_level": "-3σ",
+        "new_or_worsened": false
+      },
+      {
+        "ticker": "INTU",
+        "session": "2026-12-24",
+        "z_score": -2.9754,
+        "bucket": "50B+",
+        "alert_level": "-2.75σ",
+        "new_or_worsened": false
+      },
+      {
+        "ticker": "NVR",
+        "session": "2026-12-24",
+        "z_score": -3.4065,
+        "bucket": "10-25B",
+        "alert_level": "-3σ",
+        "new_or_worsened": false
+      },
+      {
+        "ticker": "DKS",
+        "session": "2026-12-24",
+        "z_score": -3.085,
+        "bucket": "10-25B",
+        "alert_level": "-3σ",
+        "new_or_worsened": false
+      },
+      {
+        "ticker": "WSO",
+        "session": "2026-12-24",
+        "z_score": -3.0164,
+        "bucket": "10-25B",
+        "alert_level": "-3σ",
+        "new_or_worsened": false
+      },
+      {
+        "ticker": "POST",
+        "session": "2026-12-24",
+        "z_score": -3.3497,
+        "bucket": "2-5B",
+        "alert_level": "-3σ",
+        "new_or_worsened": false
+      },
+      {
+        "ticker": "DOX",
+        "session": "2026-12-24",
+        "z_score": -3.2561,
+        "bucket": "2-5B",
+        "alert_level": "-3σ",
+        "new_or_worsened": false
+      },
+      {
+        "ticker": "UFPI",
+        "session": "2026-12-24",
+        "z_score": -3.0093,
+        "bucket": "2-5B",
+        "alert_level": "-3σ",
+        "new_or_worsened": false
+      }
+    ],
+    "displayed_count": 8,
+    "total_active_signals": 8,
     "new_or_worsened_count": 0,
     "scan_complete": false,
     "failed_buckets": [
       "2-5B",
       "5-10B",
-      "10-25B",
-      "25-50B",
-      "50B+"
+      "10-25B"
     ]
   }
 }
