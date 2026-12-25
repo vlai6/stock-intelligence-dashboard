@@ -121,11 +121,9 @@ st.caption(
     "Evaluate the combined portfolio after fees and taxes."
 )
 
-allocation_col, history_col = st.columns([2, 3], gap="medium")
-with allocation_col:
-    analyzed_signature = render_portfolio_xray()
-with history_col:
-    render_historical_returns(analyzed_signature, analyzed_signature is not None)
+analyzed_signature = render_portfolio_xray()
+st.divider()
+render_historical_returns(analyzed_signature, analyzed_signature is not None)
 
 st.divider()
 st.markdown("## INDIVIDUAL-STOCK STRATEGIES")

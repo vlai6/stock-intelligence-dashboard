@@ -36,9 +36,16 @@ assert "has_date = len(headers) == 3" in csv
 
 page = (ROOT / "pages/00_Investment_Philosophy.py").read_text(encoding="utf-8")
 assert "render_historical_returns" not in xray
-assert "with allocation_col:" in page and "with history_col:" in page
-assert "analyzed_signature = render_portfolio_xray()" in page
-assert "render_historical_returns(analyzed_signature, analyzed_signature is not None)" in page
+assert 'editor_col, chart_col = st.columns([2, 3], gap="medium")' in xray
+assert "with editor_col:" in xray and "with chart_col:" in xray
+assert (
+    "\n".join([
+        "analyzed_signature = render_portfolio_xray()",
+        "st.divider()",
+        "render_historical_returns(analyzed_signature, analyzed_signature is not None)",
+    ])
+    in page
+)
 
 from portfolio_xray_dates import (
     normalized_position_date, position_signature,

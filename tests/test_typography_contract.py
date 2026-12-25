@@ -86,7 +86,7 @@ assert "not guaranteed to move in opposite directions" in philosophy
 assert "from portfolio_xray_ui import render_portfolio_xray" in philosophy
 assert philosophy.index("render_portfolio_xray()") < philosophy.index("INDIVIDUAL-STOCK STRATEGIES")
 xray = source("portfolio_xray_ui.py")
-assert 'st.columns([2, 3], gap="medium")' in philosophy
+assert 'st.columns([2, 3], gap="medium")' in xray
 assert "portfolio_xray_left" in xray
 assert 'if ticker or (amount is not None and float(amount) > 0):' in xray
 assert "st.file_uploader(" in xray

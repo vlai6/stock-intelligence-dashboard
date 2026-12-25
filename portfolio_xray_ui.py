@@ -336,35 +336,7 @@ def _render_comparison(signature, active_name, pie_size, pie_position, shared_co
             )
 
 
-def render_portfolio_xray() -> tuple | None:
-    """Render the current allocation and return its analyzed input signature."""
-    st.markdown("#### PORTFOLIO X-RAY")
-    st.caption("Look through ETFs and directly held stocks to see combined stock exposure.")
-    st.markdown("""
-    <style>
-    .st-key-portfolio_xray_left {
-       background:linear-gradient(150deg,rgba(8,20,34,.70),rgba(7,15,27,.60)) !important;
-       border:1px solid rgba(71,120,158,.27);border-radius:12px;
-       backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
-       padding:10px 12px;
-    }
-    /* Tighten portfolio inputs only: slightly shorter fields and row spacing. */
-    .st-key-portfolio_xray_left [data-testid="stVerticalBlock"] {gap:0.55rem;}
-    .st-key-portfolio_xray_left [data-testid="stTextInput"] [data-baseweb="input"],
-    .st-key-portfolio_xray_left [data-testid="stNumberInput"] [data-baseweb="input"] {
-        min-height:34px !important;
-        height:34px !important;
-    }
-    .st-key-portfolio_xray_left [data-testid="stTextInput"] input,
-    .st-key-portfolio_xray_left [data-testid="stNumberInput"] input {
-        min-height:34px !important;
-        height:34px !important;
-        padding-top:0 !important;
-        padding-bottom:0 !important;
-    }
-    </style>
-    """, unsafe_allow_html=True)
-
+def _render_xray_editor() -> None:
     render_saved_portfolio_controls()
     import_col, export_col = st.columns([1, 1], gap="small")
     with import_col:
@@ -459,24 +431,59 @@ def render_portfolio_xray() -> tuple | None:
             key="portfolio_xray_export_csv",
         )
 
-    signature = _analyzed_signature()
-    if signature is None:
-        return None
-    rows, info = st.session_state["portfolio_xray_results"]
-    name = loaded_portfolio_chart_name()
-    with st.popover("Adjust pie chart"):
-        pie_size = st.slider(
-            "Pie size", min_value=60, max_value=90,
-            value=80, step=5, format="%d%%", key="portfolio_xray_pie_size",
+
+def render_portfolio_xray() -> tuple | None:
+    """Render the current allocation and return its analyzed input signature."""
+    st.markdown("#### PORTFOLIO X-RAY")
+    st.caption("Look through ETFs and directly held stocks to see combined stock exposure.")
+    st.markdown("""
+    <style>
+    .st-key-portfolio_xray_left {
+       background:linear-gradient(150deg,rgba(8,20,34,.70),rgba(7,15,27,.60)) !important;
+       border:1px solid rgba(71,120,158,.27);border-radius:12px;
+       backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+       padding:10px 12px;
+    }
+    /* Tighten portfolio inputs only: slightly shorter fields and row spacing. */
+    .st-key-portfolio_xray_left [data-testid="stVerticalBlock"] {gap:0.55rem;}
+    .st-key-portfolio_xray_left [data-testid="stTextInput"] [data-baseweb="input"],
+    .st-key-portfolio_xray_left [data-testid="stNumberInput"] [data-baseweb="input"] {
+        min-height:34px !important;
+        height:34px !important;
+    }
+    .st-key-portfolio_xray_left [data-testid="stTextInput"] input,
+    .st-key-portfolio_xray_left [data-testid="stNumberInput"] input {
+        min-height:34px !important;
+        height:34px !important;
+        padding-top:0 !important;
+        padding-bottom:0 !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    editor_col, chart_col = st.columns([2, 3], gap="medium")
+    with editor_col:
+        _render_xray_editor()
+    with chart_col:
+        signature = _analyzed_signature()
+        if signature is None:
+            st.info("Analyze a portfolio to see its allocation.")
+            return None
+        rows, info = st.session_state["portfolio_xray_results"]
+        name = loaded_portfolio_chart_name()
+        with st.popover("Adjust pie chart"):
+            pie_size = st.slider(
+                "Pie size", min_value=60, max_value=90,
+                value=80, step=5, format="%d%%", key="portfolio_xray_pie_size",
+            )
+            pie_position = st.select_slider(
+                "Vertical position", options=["Higher", "Center", "Lower"],
+                value="Center", key="portfolio_xray_pie_position",
+            )
+            st.caption("Changes also apply to the downloaded PNG.")
+        colors = _render_distribution(
+            rows, info, signature[0], name, chart_key="portfolio_xray_current_chart",
+            pie_size=pie_size, pie_position=pie_position,
         )
-        pie_position = st.select_slider(
-            "Vertical position", options=["Higher", "Center", "Lower"],
-            value="Center", key="portfolio_xray_pie_position",
-        )
-        st.caption("Changes also apply to the downloaded PNG.")
-    colors = _render_distribution(
-        rows, info, signature[0], name, chart_key="portfolio_xray_current_chart",
-        pie_size=pie_size, pie_position=pie_position,
-    )
-    _render_comparison(signature, name, pie_size, pie_position, colors)
-    return signature
+        _render_comparison(signature, name, pie_size, pie_position, colors)
+        return signature
