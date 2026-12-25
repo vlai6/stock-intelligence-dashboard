@@ -18,25 +18,17 @@ on:
         required: false
         type: boolean
         default: false
-  # Native Eastern timezone: no cross-season UTC triggers.
-  # One weekday trigger only; live delivery is deduplicated.
+  # This trigger is ignored when REGRESSION_EMAIL_SCHEDULER is set to external.
   schedule:
     - cron: '30 8 * * 1-5'
       timezone: America/New_York
 
-# The main dashboard is now the single scheduled sender. The legacy standalone
-# repository workflow has its scheduled trigger removed.
-# Needed ONLY to publish state/alerts.json AFTER a successful email.
-# The separate Investing UI token remains Contents: Read-only.
 permissions:
-  contents: write
-
-concurrency:
-  group: dashboard-regression-scanner-cloud-email
-  cancel-in-progress: false
+  contents: read
 
 jobs:
   schedule-gate:
+    if: ${{ github.event_name != 'schedule' || vars.REGRESSION_EMAIL_SCHEDULER != 'external' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -54,6 +46,13 @@ jobs:
   email-alerts:
     needs: schedule-gate
     if: ${{ needs.schedule-gate.outputs.run_scan == 'true' }}
+    # Keep allowed scans serialized. Disabled native cron runs never enter this group.
+    concurrency:
+      group: dashboard-regression-scanner-cloud-email
+      cancel-in-progress: false
+    # Publish state/alerts.json after successful delivery.
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -89,7 +88,7 @@ jobs:
           echo "Workflow commit: ${{ github.sha }}"
           echo "Actual start UTC: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
           echo "Actual start Eastern: $(TZ=America/New_York date '+%Y-%m-%d %I:%M:%S %p %Z')"
-          echo "Target: 8:30 AM ET with one native timezone schedule."
+          echo "Automatic dispatch target: 8:30 AM ET."
           echo "SMTP send time is logged separately; GitHub scheduling is best effort."
 
       - name: Set up Python 3.12
