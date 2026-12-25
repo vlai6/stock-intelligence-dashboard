@@ -34,10 +34,12 @@ queues and runs the scan, so the email arrives after processing completes.
    for the test request. Check for HTTP **200** or **204**, then open the run in
    [GitHub Actions](https://github.com/vlai6/stock-intelligence-dashboard/actions)
    and confirm it ran in dry-run mode. Restore the live request body from step 3.
-5. In the repository's **Settings → Secrets and variables → Actions → Variables**,
-   set `REGRESSION_EMAIL_SCHEDULER` to `external` and enable the external job.
-   Native cron runs are skipped before they start a scan. To move back to the
-   GitHub timer, pause the external job and remove the variable.
+5. Enable the external job after confirming the dry-run dispatch. The workflow
+   defaults to external scheduling, and native cron runs skip the scan. To move
+   back to the GitHub timer, pause the external job and set
+   `REGRESSION_EMAIL_SCHEDULER` to `github` in the repository's
+   **Settings → Secrets and variables → Actions → Variables**. Remove the
+   variable to return to external scheduling.
 6. After the first scheduled trading day, compare the scheduler's request time
    with `[schedule] actual Eastern` and `[mail] Email sent successfully` in
    the Actions logs. The published `state/alerts.json` contains the send timestamp.
@@ -48,8 +50,8 @@ queues and runs the scan, so the email arrives after processing completes.
   SMTP credentials remain entirely in GitHub Actions Secrets.
 - External scheduled dispatches are accepted only Monday–Friday between
   **08:20 and 10:30 America/New_York**, including daylight-saving changes.
-- The configured automatic sender is the repository's single native cron or
-  the external scheduler, as selected by `REGRESSION_EMAIL_SCHEDULER`.
+- External dispatch runs by default. To use the native cron, set
+  `REGRESSION_EMAIL_SCHEDULER` to `github` and pause the external job.
 - The scanner skips a live digest if the same Eastern calendar date already
   has a recorded successful send.
 - **Manual LIVE scans also count toward that same daily digest limit.** If you
