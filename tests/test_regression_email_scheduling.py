@@ -117,7 +117,10 @@ assert "automated:" in workflow
 assert "EXTERNAL_SCHEDULED: ${{ inputs.automated || 'false' }}" in workflow
 assert "default: false" in workflow
 assert workflow.count("timezone: America/New_York") == len(LOCAL_CRONS)
-assert "ENABLE_CLOUD_SCHEDULE" not in workflow
+gate, email_job = workflow.split("\n  email-alerts:\n", maxsplit=1)
+assert "github.event_name != 'schedule' || vars.REGRESSION_EMAIL_SCHEDULER != 'external'" in gate
+assert "concurrency:" not in gate
+assert "group: dashboard-regression-scanner-cloud-email" in email_job
 assert "SEND_EVERY_SCAN: '1'" in workflow
 assert "SMTP_HOST: ${{ secrets.SMTP_HOST }}" in workflow
 assert "SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}" in workflow
