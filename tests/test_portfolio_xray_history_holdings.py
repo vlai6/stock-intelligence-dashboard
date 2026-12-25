@@ -16,7 +16,7 @@ for name in (
 ):
     ast.parse((ROOT / name).read_text(encoding="utf-8"), filename=name)
 
-from portfolio_xray import Holdings
+from portfolio_xray import Holdings, portfolio_rows
 from portfolio_xray_history_holdings import (
     HistoricalHoldingsUnavailable, parse_historical_holdings,
     exposure_changes, _historical_holdings_payload,
@@ -80,50 +80,29 @@ historical = Holdings("VOO", {"NVDA": .6, "AAPL": .4},
 latest = Holdings("VOO", {"NVDA": .8, "AAPL": .2},
                   "TickerInside (issuer)", "2026-11-20")
 positions = [
-    {"ticker": "VOO", "amount": 60.0},
-    {"ticker": "NVDA", "amount": 40.0},
+    {"ticker": "VOO", "amount": 60.0, "type": "ETF"},
+    {"ticker": "NVDA", "amount": 40.0, "type": "STOCK"},
 ]
-with patch("portfolio_xray_ui._security_type", side_effect=lambda ticker: (
-    "ETF" if ticker == "VOO" else "STOCK"
-)), patch("portfolio_xray_ui._cached_historical_issuer_holdings", return_value=historical), patch(
-    "portfolio_xray_ui._cached_issuer_holdings", return_value=latest,
-):
-    historical_rows, info = _analyze(positions, {"VOO": requested})
-assert info["historical_dates"] == {"VOO": "2025-06-30"}
-assert info["historical_unavailable"] == []
-assert info["sources"][0]["As of"] == "2025-03-31"
-diff = {r["Ticker / exposure"]: r for r in info["historical_comparison"]}
+historical_rows, _ = portfolio_rows(positions, {"VOO": historical})
+latest_rows, _ = portfolio_rows(positions, {"VOO": latest})
+diff = {r["Ticker / exposure"]: r for r in exposure_changes(historical_rows, latest_rows)}
 assert abs(diff["NVDA"]["Historical %"] - 76) < 1e-8
 assert abs(diff["NVDA"]["Latest %"] - 88) < 1e-8
 assert abs(diff["NVDA"]["Change (pp)"] - 12) < 1e-8
 assert abs(diff["AAPL"]["Change (pp)"] + 12) < 1e-8
 
-with patch("portfolio_xray_ui._security_type", side_effect=lambda ticker: (
-    "ETF" if ticker == "VOO" else "STOCK"
-)), patch("portfolio_xray_ui._cached_historical_issuer_holdings",
-          side_effect=HistoricalHoldingsUnavailable("No prior report")):
-    rows, info = _analyze(positions, {"VOO": requested})
-assert info["historical_unavailable"] == ["VOO"]
-assert "historical_comparison" not in info
-assert any(r["Stock"] == "Unresolved VOO" for r in rows)
-
-# The new Date value is read directly from each row. Direct stock dates
-# remain metadata and do not trigger an ETF historical holdings request.
+# Old saved dates do not alter the current distribution.
 dated_positions = [
     {"ticker": "VOO", "amount": 60.0, "date": "2025-06-30"},
     {"ticker": "NVDA", "amount": 40.0, "date": "2024-12-31"},
 ]
 with patch("portfolio_xray_ui._security_type", side_effect=lambda ticker: (
     "ETF" if ticker == "VOO" else "STOCK"
-)), patch("portfolio_xray_ui._cached_historical_issuer_holdings",
-          return_value=historical) as dated_fetch, patch(
-    "portfolio_xray_ui._cached_issuer_holdings", return_value=latest,
-):
-    dated_rows, dated_info = _analyze(dated_positions)
-assert dated_info["historical_dates"] == {"VOO": "2025-06-30"}
-assert dated_fetch.call_count == 1
-assert dated_fetch.call_args.args == ("VOO", requested)
-assert abs(sum(r["_value"] for r in dated_rows) - 100.0) < 1e-8
+)), patch("portfolio_xray_ui._cached_issuer_holdings", return_value=latest) as fetch:
+    actual_rows, actual_info = _analyze(dated_positions)
+    fetch.assert_called_once_with("VOO")
+assert actual_rows == latest_rows
+assert actual_info["sources"][0]["As of"] == latest.as_of
 
 state = {
     "portfolio_xray_saved_loaded_name": "Dated",
@@ -141,4 +120,4 @@ with patch("portfolio_xray_ui.st.session_state", state):
 assert state["portfolio_xray_saved_loaded_name"] is None
 assert "portfolio_xray_historical_result" not in state
 
-print("PASS: dated ETF reports, missing SPY history, per-row look-through and edits")
+print("PASS: historical holdings helpers and allocation using latest ETF holdings")

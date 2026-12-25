@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
 
 from dashboard_theme import apply_dashboard_theme, render_page_header
 from portfolio_xray_ui import render_portfolio_xray
+from portfolio_xray_history_ui import render_historical_returns
 
 apply_dashboard_theme()
 render_page_header(
@@ -120,7 +121,11 @@ st.caption(
     "Evaluate the combined portfolio after fees and taxes."
 )
 
-render_portfolio_xray()
+allocation_col, history_col = st.columns([2, 3], gap="medium")
+with allocation_col:
+    analyzed_signature = render_portfolio_xray()
+with history_col:
+    render_historical_returns(analyzed_signature, analyzed_signature is not None)
 
 st.divider()
 st.markdown("## INDIVIDUAL-STOCK STRATEGIES")

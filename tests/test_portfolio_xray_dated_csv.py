@@ -1,7 +1,6 @@
-"""Offline share/import/save coverage for X-Ray Date,Ticker,Amount rows."""
+"""Legacy dated X-Ray inputs stay usable as allocation CSVs and saved portfolios."""
 from __future__ import annotations
 
-from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 import sys
@@ -10,9 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from portfolio_xray_csv import export_portfolio_csv, parse_portfolio_csv
-from portfolio_xray_dates import position_signature
 from portfolio_xray_saved import (
-    _sanitize_positions, _load_selected, _save_current, NS
+    _sanitize_positions, _load_selected, _save_current,
+    allocation_signature, loaded_portfolio_chart_name, NS
 )
 from portfolio_xray_ui import _analyzed_portfolio_share_csv, _import_portfolio_csv
 
@@ -33,14 +32,15 @@ expected = [
 rows, units, notices = parse_portfolio_csv(data)
 assert units == "pct" and not notices
 assert rows == expected
+undated = [{k: v for k, v in row.items() if k != "date"} for row in expected]
 exported = export_portfolio_csv(rows, units)
-assert exported.decode("utf-8-sig").startswith("Date,Ticker,Amount")
-assert parse_portfolio_csv(exported)[0] == expected
-assert "2025-01-02,VOO,50.0%" in exported.decode("utf-8-sig")
-assert ",NVDA,15.0%" in exported.decode("utf-8-sig")
+assert exported.decode("utf-8-sig").startswith("Ticker,Amount")
+assert parse_portfolio_csv(exported)[0] == undated
+assert "VOO,50.0%" in exported.decode("utf-8-sig")
+assert "NVDA,15.0%" in exported.decode("utf-8-sig")
 assert _sanitize_positions(expected) == expected
 
-# Legacy files still work, but every *new* export has the leading Date column.
+# Two-column files still round trip with the same header.
 old, old_units, _ = parse_portfolio_csv(b"Ticker,Amount\nSPY,70%\nNVDA,30%\n")
 assert old_units == "pct"
 assert old == [
@@ -48,7 +48,7 @@ assert old == [
     {"ticker": "NVDA", "amount": 30.0},
 ]
 assert export_portfolio_csv(old, old_units).decode("utf-8-sig").startswith(
-    "Date,Ticker,Amount\r\n,SPY"
+    "Ticker,Amount\r\nSPY"
 )
 
 for invalid in [
@@ -70,61 +70,40 @@ class Uploaded:
     def getvalue(self):
         return self.payload
 
-# CSV upload assigns Python date objects to Streamlit date widgets.
-state = {"portfolio_xray_csv_file": Uploaded(data)}
+# CSV upload uses the same holdings and warns that old dates are ignored.
+state = {"portfolio_xray_csv_file_0": Uploaded(data)}
 with patch("portfolio_xray_ui.st.session_state", state):
     _import_portfolio_csv()
 assert state["portfolio_xray_auto_analyze"] is True
-assert state["portfolio_xray_date_0"] == date(2025, 1, 2)
-assert state["portfolio_xray_date_1"] == date(2024, 10, 1)
-assert state["portfolio_xray_date_2"] is None
+assert not any(key.startswith("portfolio_xray_date_") for key in state)
+assert "Dates were skipped" in state["portfolio_xray_csv_feedback"][1]
 assert state["portfolio_xray_ticker_3"] == "Cash & Cash Inv"
 assert state["portfolio_xray_row_count"] == 5
 assert "portfolio_xray_results_signature" not in state
 
-# Export is only possible when the displayed analysis reflects same dates.
-signature = ("pct", position_signature(expected))
+# Export depends on the analyzed allocation regardless of legacy dates.
+signature = ("pct", allocation_signature(expected))
 state["portfolio_xray_results"] = ([], {"total": 100.0})
 state["portfolio_xray_results_signature"] = signature
-with patch("portfolio_xray_ui.st.session_state", state), patch(
-    "portfolio_xray_saved.st.session_state", state,
-):
+with patch("portfolio_xray_ui.st.session_state", state):
     exported_data = _analyzed_portfolio_share_csv()
     assert exported_data is not None
-    assert parse_portfolio_csv(exported_data[0])[0] == expected
-    state["portfolio_xray_date_0"] = date(2024, 1, 2)
-    assert _analyzed_portfolio_share_csv() is None
-    state["portfolio_xray_date_0"] = date(2025, 1, 2)
+    assert parse_portfolio_csv(exported_data[0])[0] == undated
 
-# Mixed dated and undated rows must preserve blank dates in the actual
-# pandas-backed X-Ray editor (including NaT where pandas infers it).
-import pandas as pd
-from portfolio_xray_ui import _clean_positions
-mixed_editor = pd.DataFrame([
-    {"Date": pd.Timestamp("2025-01-02"), "Ticker": "VOO", "Amount ($)": 50},
-    {"Date": pd.NaT, "Ticker": "SPY", "Amount ($)": 50},
-    {"Date": pd.NaT, "Ticker": "", "Amount ($)": 0},
-])
-assert _clean_positions(mixed_editor) == [
-    {"ticker": "VOO", "amount": 50.0, "date": "2025-01-02"},
-    {"ticker": "SPY", "amount": 50.0},
-]
-
-# Save and load historical ETF dates with the same session callbacks.
-state[NS + "portfolios"] = {}
-state[NS + "units"] = {}
+# A dated browser entry loads as a current allocation and keeps its name.
+state[NS + "portfolios"] = {"Legacy allocation": expected}
+state[NS + "units"] = {"Legacy allocation": "pct"}
+state[NS + "selected"] = "Legacy allocation"
 state["portfolio_xray_unit_mode"] = "pct"
 with patch("portfolio_xray_saved.st.session_state", state):
-    _save_current("Dated Allocation")
-assert state[NS + "portfolios"]["Dated Allocation"] == expected
-assert state[NS + "units"]["Dated Allocation"] == "pct"
-assert state[NS + "loaded_name"] == "Dated Allocation"
-state[NS + "selected"] = "Dated Allocation"
-with patch("portfolio_xray_saved.st.session_state", state):
     _load_selected()
-assert state["portfolio_xray_date_0"] == date(2025, 1, 2)
-assert state["portfolio_xray_date_1"] == date(2024, 10, 1)
-assert state["portfolio_xray_date_2"] is None
-assert state["portfolio_xray_auto_analyze"] is True
-assert state["portfolio_xray_row_count"] == 5
-print("PASS: Date/Ticker/Amount CSV, date-sensitive export, save and reload")
+    assert state["portfolio_xray_auto_analyze"] is True
+    assert state["portfolio_xray_row_count"] == 5
+    assert not any(key.startswith("portfolio_xray_date_") for key in state)
+    state["portfolio_xray_results"] = ([], {"total": 100.0})
+    state["portfolio_xray_results_signature"] = signature
+    assert loaded_portfolio_chart_name() == "Legacy allocation"
+    _save_current("Current allocation")
+assert state[NS + "portfolios"]["Legacy allocation"] == expected
+assert state[NS + "portfolios"]["Current allocation"] == undated
+print("PASS: legacy dated CSV and saved portfolio compatibility")

@@ -185,7 +185,7 @@ assert abs(sum(values) - 22.0) < 1e-8
 assert abs(breakdown_info["unresolved"] - 14.0) < 1e-8
 assert slices["TLT"] == 5
 assert slices["VTEB"] == 6
-assert slices["SPMO"] == 2.0
+assert abs(slices["SPMO"] - 2.0) < 1e-8
 assert slices["MYSTERY"] == 1.0
 assert abs(slices["NVDA"] - 8.0) < 1e-8
 assert "Unresolved ETF exposure" not in names

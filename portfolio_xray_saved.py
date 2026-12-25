@@ -10,12 +10,11 @@ import math
 import re
 import time
 import unicodedata
-from datetime import date
 
 import streamlit as st
 
 from portfolio_xray import ticker_of
-from portfolio_xray_dates import position_with_date, position_signature
+from portfolio_xray_dates import position_with_date
 
 try:
     from streamlit_js_eval import streamlit_js_eval
@@ -102,15 +101,12 @@ def loaded_portfolio_chart_name() -> str | None:
     if current_unit != expected_unit:
         return None
     try:
-        current = _current_positions()
+        current = current_positions()
     except ValueError:
         return None
-    if current != saved[name]:
+    signature = (current_unit, allocation_signature(current))
+    if signature[1] != allocation_signature(saved[name]):
         return None
-    signature = (
-        current_unit,
-        position_signature(current),
-    )
     if state.get("portfolio_xray_results_signature") != signature:
         return None
     return name
@@ -216,7 +212,12 @@ def _initialize() -> bool:
     return True
 
 
-def _current_positions() -> list[dict]:
+def allocation_signature(positions: list[dict]) -> tuple:
+    """Identify an allocation by ticker and amount, including old saved inputs."""
+    return tuple((position["ticker"], float(position["amount"])) for position in positions)
+
+
+def current_positions() -> list[dict]:
     positions = []
     count = int(st.session_state.get("portfolio_xray_row_count", 1))
     for index in range(min(count, MAX_POSITIONS)):
@@ -226,13 +227,12 @@ def _current_positions() -> list[dict]:
             amount = float(value or 0.0)
         except (TypeError, ValueError) as exc:
             raise ValueError(f"Row {index + 1}: enter a valid amount.") from exc
-        row_date = st.session_state.get(f"portfolio_xray_date_{index}")
-        if not symbol and amount == 0 and not row_date:
+        if not symbol and amount == 0:
             continue
         if not symbol or not math.isfinite(amount) or amount <= 0:
             raise ValueError(f"Row {index + 1}: enter a ticker and positive amount.")
         try:
-            positions.append(position_with_date(ticker_of(symbol), amount, row_date))
+            positions.append({"ticker": ticker_of(symbol), "amount": amount})
         except ValueError as exc:
             raise ValueError(f"Row {index + 1}: {exc}") from exc
     if not positions:
@@ -250,7 +250,7 @@ def _save_current(raw_name: str):
         )
         return
     try:
-        positions = _current_positions()
+        positions = current_positions()
     except ValueError as exc:
         st.session_state[NS + "feedback"] = ("error", str(exc))
         return
@@ -297,9 +297,6 @@ def _load_selected():
         row = positions[index] if index < len(positions) else None
         st.session_state[f"portfolio_xray_ticker_{index}"] = row["ticker"] if row else ""
         st.session_state[f"portfolio_xray_amount_{index}"] = float(row["amount"]) if row else 0.0
-        st.session_state[f"portfolio_xray_date_{index}"] = (
-            date.fromisoformat(row["date"]) if row and row.get("date") else None
-        )
     st.session_state["portfolio_xray_row_count"] = min(MAX_POSITIONS, len(positions) + 1)
     st.session_state["portfolio_xray_unit_mode"] = (
         "pct" if st.session_state.get(NS + "units", {}).get(name) == "pct" else "usd"

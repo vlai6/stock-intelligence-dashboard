@@ -1,10 +1,9 @@
-"""Date | Ticker | Amount UI contract and dated ETF look-through checks."""
+"""Current allocation and separate return-date UI contracts."""
 from __future__ import annotations
 
 import ast
 from datetime import date, timedelta
 from pathlib import Path
-from unittest.mock import patch
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,27 +24,21 @@ history_ui = sources["portfolio_xray_history_ui.py"]
 csv = sources["portfolio_xray_csv.py"]
 holder = sources["portfolio_xray_history_holdings.py"]
 
-# The new first column is Date and the old popover is gone.
-assert "header_date, header_ticker, header_amount = st.columns(" in xray
-assert "date_col, ticker_col, amount_col = st.columns(" in xray
-assert 'key=f"portfolio_xray_date_{index}"' in xray
-assert xray.index('st.caption("Date")') < xray.index('st.caption("Ticker")')
-assert '"Holdings Dates"' not in history_ui
-assert '"ETF Holdings Date"' not in xray
-assert 'render_holdings_dates' not in history_ui
-assert "selected_holdings_dates" not in xray
-assert "st.session_state[\"portfolio_xray_results\"] = _analyze(positions)" in xray
-assert "position_signature(positions)" in xray
-
-# The full date travels with input rows and CSV uploads/exports.
-assert 'st.session_state[f"portfolio_xray_date_{index}"]' in xray
-assert '"Date": st.session_state.get(f"portfolio_xray_date_{i}")' in xray
-assert 'writer.writerow(["Date", "Ticker", "Amount"])' in csv
+# Keep historical dates out of the allocation editor and chart.
+assert "header_ticker, header_amount = st.columns(2" in xray
+assert "st.date_input(" not in xray
+assert "portfolio_xray_date_" not in xray
+assert "historical_issuer_holdings" not in xray
+assert "Full Table" not in xray
+assert 'with st.expander("Compare distributions")' in xray
+assert 'writer.writerow(["Ticker", "Amount"])' in csv
 assert "has_date = len(headers) == 3" in csv
-assert "historical_dates_for_positions(positions, etfs)" in xray
-assert "if ticker in asof_dates:" in xray
-assert '"historical_unavailable"' in xray
-assert 'with st.expander("Compare Historical vs Latest ETF Exposure")' in xray
+
+page = (ROOT / "pages/00_Investment_Philosophy.py").read_text(encoding="utf-8")
+assert "render_historical_returns" not in xray
+assert "with allocation_col:" in page and "with history_col:" in page
+assert "analyzed_signature = render_portfolio_xray()" in page
+assert "render_historical_returns(analyzed_signature, analyzed_signature is not None)" in page
 
 from portfolio_xray_dates import (
     normalized_position_date, position_signature,
@@ -85,4 +78,4 @@ else:
 assert 'key="portfolio_xray_history_start"' in history_ui
 assert '["Single Portfolio", "Compare Multiple Portfolios"]' in history_ui
 assert 'f"{URL_ROOT}/history/{symbol.lower()}/{as_of.isoformat()}.json"' in holder
-print("PASS: Date/Ticker/Amount editor, CSV and historical ETF date rules")
+print("PASS: allocation-only X-Ray and separate historical performance controls")

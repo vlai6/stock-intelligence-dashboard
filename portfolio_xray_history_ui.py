@@ -193,7 +193,6 @@ def render_historical_returns(
     analyzed_inputs_valid: bool,
 ) -> None:
     """Compare a single loaded X-Ray or 2–5 saved portfolios, on demand."""
-    st.divider()
     st.markdown("#### HISTORICAL PORTFOLIO RETURNS")
     source = st.selectbox(
         "Return calculation method",
@@ -209,8 +208,7 @@ def render_historical_returns(
     st.caption(
         "Hypothetical buy-and-hold of the entered allocation, without rebalancing. "
         "Adjusted ETF/stock prices include dividends and splits; returns are "
-        "before taxes and fees. The Date column above selects ETF holdings "
-        "snapshots only; the Start date below controls performance returns."
+        "before taxes and fees. The start date controls the performance window."
     )
     names = _sync_history_portfolio_selection()
 

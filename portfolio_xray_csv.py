@@ -1,12 +1,13 @@
-"""Strict import/export of dated three-column Portfolio X-Ray CSV files.
+"""Import and export allocation CSV files for Portfolio X-Ray.
 
-Accepts Date,Ticker,Amount (or legacy Ticker,Amount) and either all
+Accepts Ticker,Amount or legacy Date,Ticker,Amount and either all
 percentage weights (e.g. 12.29%) or all dollar amounts (e.g. 1250.50).
 Does not renormalize percentages or silently drop meaningful non-stock assets.
 """
 from __future__ import annotations
 
 import csv
+from decimal import Decimal
 import io
 import math
 import re
@@ -34,7 +35,7 @@ def export_portfolio_csv(positions: list[dict], unit: str) -> bytes:
 
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(["Date", "Ticker", "Amount"])
+    writer.writerow(["Ticker", "Amount"])
     for index, item in enumerate(positions, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"Position {index}: expected ticker and amount.")
@@ -47,18 +48,16 @@ def export_portfolio_csv(positions: list[dict], unit: str) -> bytes:
             raise ValueError(f"Position {index}: amount must be finite and positive.")
         if unit == "pct" and amount > 100:
             raise ValueError(f"Position {index}: weight exceeds 100%.")
-        # Python's float string is a shortest round-trippable representation.
+        # Use plain decimal notation accepted by the CSV importer.
         # Do not round small allocations or convert percent points to fractions.
-        value = str(amount) + ("%" if unit == "pct" else "")
-        writer.writerow([normalized_position_date(item.get("date")), ticker, value])
+        value = format(Decimal(str(amount)), "f") + ("%" if unit == "pct" else "")
+        writer.writerow([ticker, value])
 
     data = output.getvalue().encode("utf-8-sig")  # Excel-friendly UTF-8 BOM.
     # The shared CSV must always be re-importable by this very same tool.
     decoded, decoded_unit, _ = parse_portfolio_csv(data)
     if decoded_unit != unit or decoded != [
-        position_with_date(
-            ticker_of(item["ticker"]), float(item["amount"]), item.get("date")
-        )
+        {"ticker": ticker_of(item["ticker"]), "amount": float(item["amount"])}
         for item in positions
     ]:
         raise ValueError("Unable to verify CSV export round-trip.")
@@ -80,7 +79,7 @@ def parse_portfolio_csv(payload: bytes) -> tuple[list[dict], str, list[str]]:
     try:
         header = next(reader)
     except (StopIteration, csv.Error) as exc:
-        raise ValueError("CSV must start with Date,Ticker,Amount (or Ticker,Amount).") from exc
+        raise ValueError("CSV must start with Ticker,Amount (or legacy Date,Ticker,Amount).") from exc
     headers = [str(cell).strip().lower().replace(" ", "") for cell in header]
     has_date = len(headers) == 3 and headers[0] == "date"
     ticker_col = 1 if has_date else 0
@@ -89,7 +88,7 @@ def parse_portfolio_csv(payload: bytes) -> tuple[list[dict], str, list[str]]:
         "amount", "amount($)", "amount(%)", "weight", "weight(%)",
     } or (len(headers) == 3 and not has_date):
         raise ValueError(
-            "CSV needs Date,Ticker,Amount (or the older Ticker,Amount format)."
+            "CSV needs Ticker,Amount (or legacy Date,Ticker,Amount)."
         )
 
     positions = []
