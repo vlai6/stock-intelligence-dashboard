@@ -208,12 +208,14 @@ def _pie_domain(size_pct: int, position: str, has_title: bool) -> dict:
 
 
 def _render_distribution(
-    rows, info, unit, chart_portfolio_name, *, chart_key, pie_size, pie_position, shared_colors=None,
+    rows, info, unit, chart_portfolio_name, *,
+    chart_key, pie_size, pie_position, shared_colors=None, fallback_title=None,
 ):
+    chart_title = chart_portfolio_name or fallback_title
     labels, amounts = pie_data(rows)
     total = sum(amounts)
     percentages = [100 * amount / total for amount in amounts]
-    pie_domain = _pie_domain(pie_size, pie_position, bool(chart_portfolio_name))
+    pie_domain = _pie_domain(pie_size, pie_position, bool(chart_title))
     is_pct = unit == "pct"
     st.caption(
         (f"Imported allocation: {info['total']:.2f}%  ·  "
@@ -252,8 +254,8 @@ def _render_distribution(
         marker=dict(colors=colors, line=dict(color="#091624", width=0.4)),
     ))
     fig.update_layout(
-        height=440 if chart_portfolio_name else 370,
-        margin=dict(l=22, r=22, t=76 if chart_portfolio_name else 16, b=16),
+        height=440 if chart_title else 370,
+        margin=dict(l=22, r=22, t=76 if chart_title else 16, b=16),
         showlegend=False,
     )
     fig.add_annotation(
@@ -261,9 +263,9 @@ def _render_distribution(
         xref="paper", yref="paper", showarrow=False,
         font=dict(size=13, color="#B8D3E7"),
     )
-    if chart_portfolio_name:
+    if chart_title:
         fig.add_annotation(
-            text=escape(chart_portfolio_name), x=.5, y=1.085, xref="paper", yref="paper",
+            text=escape(chart_title), x=.5, y=1.085, xref="paper", yref="paper",
             xanchor="center", yanchor="middle", showarrow=False,
             font=dict(size=18, color="#DEEAF7"),
         )
@@ -295,7 +297,8 @@ def _render_distribution(
     return ticker_colors
 
 
-def _render_comparison(signature, active_name, pie_size, pie_position, shared_colors):
+def _select_comparison(signature, active_name):
+    """Render the comparison controls and return the matching saved analysis."""
     state = st.session_state
     saved = state.get(SAVED_NS + "portfolios", {})
     names = [name for name in saved if name != active_name]
@@ -329,11 +332,8 @@ def _render_comparison(signature, active_name, pie_size, pie_position, shared_co
                 st.error(str(exc))
         comparison = state.get("portfolio_xray_comparison")
         if comparison and comparison[0] == comparison_signature:
-            rows, info = comparison[1]
-            _render_distribution(
-                rows, info, unit, name, chart_key="portfolio_xray_compare_chart",
-                pie_size=pie_size, pie_position=pie_position, shared_colors=shared_colors,
-            )
+            return name, unit, comparison[1]
+    return None
 
 
 def _render_xray_editor() -> None:
@@ -481,9 +481,23 @@ def render_portfolio_xray() -> tuple | None:
                 value="Center", key="portfolio_xray_pie_position",
             )
             st.caption("Changes also apply to the downloaded PNG.")
-        colors = _render_distribution(
-            rows, info, signature[0], name, chart_key="portfolio_xray_current_chart",
-            pie_size=pie_size, pie_position=pie_position,
-        )
-        _render_comparison(signature, name, pie_size, pie_position, colors)
+        comparison = _select_comparison(signature, name)
+        if comparison is None:
+            current_col = st.container()
+        else:
+            current_col, comparison_col = st.columns(2, gap="small")
+        with current_col:
+            colors = _render_distribution(
+                rows, info, signature[0], name, chart_key="portfolio_xray_current_chart",
+                pie_size=pie_size, pie_position=pie_position,
+                fallback_title="Current portfolio" if comparison is not None else None,
+            )
+        if comparison is not None:
+            comparison_name, comparison_unit, (comparison_rows, comparison_info) = comparison
+            with comparison_col:
+                _render_distribution(
+                    comparison_rows, comparison_info, comparison_unit, comparison_name,
+                    chart_key="portfolio_xray_compare_chart", pie_size=pie_size,
+                    pie_position=pie_position, shared_colors=colors,
+                )
         return signature
