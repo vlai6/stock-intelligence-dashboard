@@ -849,9 +849,7 @@ if mode == TODAYS_SCAN_LABEL:
     if email_snapshot.error:
         st.warning("Today's Regression Scan's Stocks could not load: " + email_snapshot.error)
     elif email_snapshot.latest_email_date:
-        st.caption('Last successful scanner email: ' + email_snapshot.latest_email_time
-                   + ' · ' + str(len(watchlist)) + ' stock(s). '
-                   'This is the last emailed scan; it may be from an earlier trading day.')
+        st.caption(f'Last scan: {email_snapshot.latest_email_time} · {len(watchlist)} stock(s)')
     else:
         st.info('No successfully emailed regression scan has been published yet.')
 elif mode == CUSTOM_STOCK_LABEL:
