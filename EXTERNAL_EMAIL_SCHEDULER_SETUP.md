@@ -1,12 +1,9 @@
-# Reliable weekday Regression Email trigger
+# Schedule the regression email at 8:30 a.m. Eastern
 
-GitHub Actions scheduled events have not started this repository's email
-workflow reliably. The scanner itself and SMTP were confirmed to work via
-manual `workflow_dispatch`. Use an **independent scheduling service** to
-dispatch the existing GitHub workflow each weekday at 8:30 a.m. New York time.
-
-This requires a one-time user-side account and authorization setup; committing
-this file does **not** activate an external scheduler.
+GitHub's 8:30 a.m. cron started at 2:37 p.m. Eastern on Dec. 24, 2026.
+The scanner sent the email four minutes later. An independent scheduler can
+request the existing workflow at 8:30 a.m. Eastern on weekdays. GitHub still
+queues and runs the scan, so the email arrives after processing completes.
 
 ## One-time setup (free cron-job.org option)
 
@@ -19,7 +16,7 @@ this file does **not** activate an external scheduler.
    Read and write** permissions. Set a short expiration and renew it before
    expiration. (Use the minimum permissions GitHub allows for workflow
    dispatch.)
-3. Create a new cron-job.org cron job with:
+3. Create a new cron-job.org cron job and leave it paused during setup.
    - **Name:** Stock Intelligence Toolkit - Regression Email
    - **URL:**
      `https://api.github.com/repos/vlai6/stock-intelligence-dashboard/actions/workflows/cloud-email-scanner.yml/dispatches`
@@ -32,16 +29,18 @@ this file does **not** activate an external scheduler.
      ```json
      {"ref":"main","inputs":{"mode":"live","automated":"true"}}
      ```
-4. Save the job, check the next scheduled times, and use the scheduler's
-   test-run feature **only when you intend a live scan/email**. A successful
-   GitHub dispatch returns HTTP **200** (with run details, on current API
-   versions) or **204** (legacy response). This confirms only that GitHub
-   accepted the request, not that the scan or email succeeded.
-5. Verify the resulting workflow at
-   https://github.com/vlai6/stock-intelligence-dashboard/actions and check
-   for the scanner log line `[mail] Email sent successfully`. If the
-   workflow run was skipped by the morning gate or the SMTP step failed,
-   the scheduler's HTTP 204 alone does not establish email delivery.
+4. To verify access without sending an email, temporarily use
+   `{"ref":"main","inputs":{"mode":"dry-run-small","automated":"false"}}`
+   for the test request. Check for HTTP **200** or **204**, then open the run in
+   [GitHub Actions](https://github.com/vlai6/stock-intelligence-dashboard/actions)
+   and confirm it ran in dry-run mode. Restore the live request body from step 3.
+5. In the repository's **Settings → Secrets and variables → Actions → Variables**,
+   set `REGRESSION_EMAIL_SCHEDULER` to `external` and enable the external job.
+   Native cron runs are skipped before they start a scan. To move back to the
+   GitHub timer, pause the external job and remove the variable.
+6. After the first scheduled trading day, compare the scheduler's request time
+   with `[schedule] actual Eastern` and `[mail] Email sent successfully` in
+   the Actions logs. The published `state/alerts.json` contains the send timestamp.
 
 ## Safeguards already built into the workflow
 
@@ -49,14 +48,10 @@ this file does **not** activate an external scheduler.
   SMTP credentials remain entirely in GitHub Actions Secrets.
 - External scheduled dispatches are accepted only Monday–Friday between
   **08:20 and 10:30 America/New_York**, including daylight-saving changes.
-- GitHub's native 08:30 and 08:55 cron expressions remain as backups.
-  GitHub has actually delivered them around **7–8 p.m. Eastern**; instead
-  of rejecting them and missing the whole day, the scanner now accepts an
-  otherwise valid delayed native run later on the **same Eastern weekday**.
-  An external 08:30 scheduler is still needed for dependable morning timing.
-- **Only one live regression digest is intended per Eastern calendar day,**
-  regardless of which scheduler triggered it. The 08:55 backup and any later
-  external/native triggers skip after an earlier successful delivery.
+- The configured automatic sender is the repository's single native cron or
+  the external scheduler, as selected by `REGRESSION_EMAIL_SCHEDULER`.
+- The scanner skips a live digest if the same Eastern calendar date already
+  has a recorded successful send.
 - **Manual LIVE scans also count toward that same daily digest limit.** If you
   manually send the digest at 04:30 ET, the 08:30 scheduled attempt will skip.
   **Dry runs do not send email**; selecting `test-email` deliberately sends
