@@ -18,7 +18,7 @@ on:
         required: false
         type: boolean
         default: false
-  # This trigger is ignored when REGRESSION_EMAIL_SCHEDULER is set to external.
+  # External dispatch is the default. Set REGRESSION_EMAIL_SCHEDULER to github to use this timer.
   schedule:
     - cron: '30 8 * * 1-5'
       timezone: America/New_York
@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   schedule-gate:
-    if: ${{ github.event_name != 'schedule' || vars.REGRESSION_EMAIL_SCHEDULER != 'external' }}
+    if: ${{ github.event_name != 'schedule' || vars.REGRESSION_EMAIL_SCHEDULER == 'github' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
