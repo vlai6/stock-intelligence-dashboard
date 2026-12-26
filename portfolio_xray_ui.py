@@ -209,13 +209,13 @@ def _pie_domain(size_pct: int, position: str, has_title: bool) -> dict:
 
 def _render_distribution(
     rows, info, unit, chart_portfolio_name, *,
-    chart_key, pie_size, pie_position, shared_colors=None, fallback_title=None,
+    chart_key, shared_colors=None, fallback_title=None,
 ):
     chart_title = chart_portfolio_name or fallback_title
     labels, amounts = pie_data(rows)
     total = sum(amounts)
     percentages = [100 * amount / total for amount in amounts]
-    pie_domain = _pie_domain(pie_size, pie_position, bool(chart_title))
+    pie_domain = _pie_domain(90, "Higher", bool(chart_title))
     is_pct = unit == "pct"
     st.caption(
         (f"Imported allocation: {info['total']:.2f}%  ·  "
@@ -289,12 +289,21 @@ def _render_distribution(
             with st.expander("Unresolved holdings"):
                 for ticker, problem in info["failed"].items():
                     st.caption(f"{ticker}: {problem}")
-    if info["sources"]:
-        with st.expander("Holdings sources"):
-            for entry in info["sources"]:
-                st.caption(f"{entry['ETF']} · {entry.get('As of') or 'Report date unavailable'}")
-            st.markdown("[TickerInside](https://tickerinside.com) (CC BY 4.0).")
     return ticker_colors
+
+
+def _render_holdings_sources(portfolios: list[tuple[str, list[dict]]]) -> None:
+    if not any(sources for _, sources in portfolios):
+        return
+    with st.expander("Holdings sources"):
+        for name, sources in portfolios:
+            if not sources:
+                continue
+            if len(portfolios) > 1:
+                st.caption(name)
+            for entry in sources:
+                st.caption(f"{entry['ETF']} · {entry.get('As of') or 'Report date unavailable'}")
+        st.markdown("[TickerInside](https://tickerinside.com) (CC BY 4.0).")
 
 
 def _select_comparison(signature, active_name):
@@ -471,16 +480,7 @@ def render_portfolio_xray() -> tuple | None:
             return None
         rows, info = st.session_state["portfolio_xray_results"]
         name = loaded_portfolio_chart_name()
-        with st.popover("Adjust pie chart"):
-            pie_size = st.slider(
-                "Pie size", min_value=60, max_value=90,
-                value=80, step=5, format="%d%%", key="portfolio_xray_pie_size",
-            )
-            pie_position = st.select_slider(
-                "Vertical position", options=["Higher", "Center", "Lower"],
-                value="Center", key="portfolio_xray_pie_position",
-            )
-            st.caption("Changes also apply to the downloaded PNG.")
+        sources = [(name or "Current portfolio", info["sources"])]
         comparison = _select_comparison(signature, name)
         if comparison is None:
             current_col = st.container()
@@ -489,15 +489,16 @@ def render_portfolio_xray() -> tuple | None:
         with current_col:
             colors = _render_distribution(
                 rows, info, signature[0], name, chart_key="portfolio_xray_current_chart",
-                pie_size=pie_size, pie_position=pie_position,
                 fallback_title="Current portfolio" if comparison is not None else None,
             )
         if comparison is not None:
             comparison_name, comparison_unit, (comparison_rows, comparison_info) = comparison
+            sources.append((comparison_name, comparison_info["sources"]))
             with comparison_col:
                 _render_distribution(
                     comparison_rows, comparison_info, comparison_unit, comparison_name,
-                    chart_key="portfolio_xray_compare_chart", pie_size=pie_size,
-                    pie_position=pie_position, shared_colors=colors,
+                    chart_key="portfolio_xray_compare_chart", shared_colors=colors,
                 )
-        return signature
+    with editor_col:
+        _render_holdings_sources(sources)
+    return signature

@@ -49,7 +49,9 @@ assert "domain=pie_domain" in ui_source
 assert "fig.add_annotation(" in ui_source
 assert 'y=1.085' in ui_source
 assert 'portfolio_png_filename(chart_portfolio_name)' in ui_source
-assert 'with st.popover("Adjust pie chart")' in ui_source
+assert 'with st.popover("Adjust pie chart")' not in ui_source
+assert '_pie_domain(90, "Higher", bool(chart_title))' in ui_source
+assert 'with editor_col:\n        _render_holdings_sources(sources)' in ui_source
 assert 'current_col, comparison_col = st.columns(2, gap="small")' in ui_source
 assert 'with current_col:' in ui_source
 assert 'with comparison_col:' in ui_source
