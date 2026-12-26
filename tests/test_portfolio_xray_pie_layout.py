@@ -50,7 +50,9 @@ assert "fig.add_annotation(" in ui_source
 assert 'y=1.085' in ui_source
 assert 'portfolio_png_filename(chart_portfolio_name)' in ui_source
 assert 'with st.popover("Adjust pie chart")' not in ui_source
-assert '_pie_domain(90, "Higher", bool(chart_title))' in ui_source
+assert '_pie_domain(pie_size, "Higher", bool(chart_title))' in ui_source
+assert 'pie_size = 60 if len(comparisons) == 2 else 90' in ui_source
+assert ui_source.count("pie_size=pie_size") == 2
 assert 'with editor_col:\n        _render_holdings_sources(sources)' in ui_source
 assert 'st.columns(1 + len(comparisons), gap="small")' in ui_source
 assert 'with chart_columns[0]:' in ui_source

@@ -209,13 +209,13 @@ def _pie_domain(size_pct: int, position: str, has_title: bool) -> dict:
 
 def _render_distribution(
     rows, info, unit, chart_portfolio_name, *,
-    chart_key, shared_colors=None, fallback_title=None,
+    chart_key, pie_size, shared_colors=None, fallback_title=None,
 ):
     chart_title = chart_portfolio_name or fallback_title
     labels, amounts = pie_data(rows)
     total = sum(amounts)
     percentages = [100 * amount / total for amount in amounts]
-    pie_domain = _pie_domain(90, "Higher", bool(chart_title))
+    pie_domain = _pie_domain(pie_size, "Higher", bool(chart_title))
     is_pct = unit == "pct"
     st.caption(
         (f"Imported allocation: {info['total']:.2f}%  ·  "
@@ -493,13 +493,14 @@ def render_portfolio_xray() -> tuple | None:
         name = loaded_portfolio_chart_name()
         sources = [(name or "Current portfolio", info["sources"])]
         comparisons = _select_comparisons(signature, name)
+        pie_size = 60 if len(comparisons) == 2 else 90
         chart_columns = (
             st.columns(1 + len(comparisons), gap="small") if comparisons else [st.container()]
         )
         with chart_columns[0]:
             colors = _render_distribution(
                 rows, info, signature[0], name, chart_key="portfolio_xray_current_chart",
-                fallback_title="Current portfolio" if comparisons else None,
+                pie_size=pie_size, fallback_title="Current portfolio" if comparisons else None,
             )
         for index, comparison in enumerate(comparisons, start=1):
             comparison_name, comparison_unit, (comparison_rows, comparison_info) = comparison
@@ -507,7 +508,8 @@ def render_portfolio_xray() -> tuple | None:
             with chart_columns[index]:
                 colors = _render_distribution(
                     comparison_rows, comparison_info, comparison_unit, comparison_name,
-                    chart_key=f"portfolio_xray_compare_chart_{index}", shared_colors=colors,
+                    chart_key=f"portfolio_xray_compare_chart_{index}", pie_size=pie_size,
+                    shared_colors=colors,
                 )
     with editor_col:
         _render_holdings_sources(sources)
