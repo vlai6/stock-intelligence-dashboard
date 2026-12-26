@@ -493,7 +493,7 @@ def render_portfolio_xray() -> tuple | None:
         name = loaded_portfolio_chart_name()
         sources = [(name or "Current portfolio", info["sources"])]
         comparisons = _select_comparisons(signature, name)
-        pie_size = 60 if len(comparisons) == 2 else 90
+        pie_size = 75 if len(comparisons) == 2 else 90
         chart_columns = (
             st.columns(1 + len(comparisons), gap="small") if comparisons else [st.container()]
         )
