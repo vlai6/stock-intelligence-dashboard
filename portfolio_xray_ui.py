@@ -295,7 +295,7 @@ def _render_distribution(
 def _render_holdings_sources(portfolios: list[tuple[str, list[dict]]]) -> None:
     if not any(sources for _, sources in portfolios):
         return
-    with st.expander("Holdings sources"):
+    with st.expander("ETF Sources"):
         for name, sources in portfolios:
             if not sources:
                 continue
