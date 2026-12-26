@@ -442,11 +442,22 @@ def render_purchase_history() -> None:
             mode="lines", name=series["name"],
             line=dict(color=colors[idx], width=2.6),
         ))
-    chart.add_trace(go.Scatter(
-        x=result["chart"]["Date"], y=result["chart"]["SPY"],
-        mode="lines", name="S&P 500",
-        line=dict(color="#F3BD57", width=2, dash="dash"),
-    ))
+    matching_spy_control = any(
+        series["name"].strip().casefold() == "spy control"
+        and all(
+            abs(portfolio_value - spy_value) <= 1e-7
+            for portfolio_value, spy_value in zip(
+                result["chart"][series["key"]], result["chart"]["SPY"],
+            )
+        )
+        for series in result["series"]
+    )
+    if not matching_spy_control:
+        chart.add_trace(go.Scatter(
+            x=result["chart"]["Date"], y=result["chart"]["SPY"],
+            mode="lines", name="S&P 500",
+            line=dict(color="#F3BD57", width=2, dash="dash"),
+        ))
     chart.update_layout(
         height=390,
         xaxis_title="Date",
