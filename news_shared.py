@@ -29,8 +29,13 @@ HEADLINE_ALIASES={
     "INTC":("Intel",),"AMD":("AMD","Advanced Micro Devices"),
     "TSLA":("Tesla",),"PLTR":("Palantir",),"AVGO":("Broadcom",),
     "ARM":("Arm Holdings","Arm"),"ASML":("ASML",),"BABA":("Alibaba",),
-    "NOW":("ServiceNow",),
+    "NOW":("ServiceNow",),"INTU":("Intuit",),"NVR":("NVR",),
+    "DKS":("Dick's Sporting Goods",),"WSO":("Watsco",),
+    "POST":("Post Holdings",),"DOX":("Amdocs",),"UFPI":("UFP Industries",),
+    "BRK-B":("Berkshire Hathaway",),"TXN":("Texas Instruments",),
+    "ADI":("Analog Devices",),"QCOM":("Qualcomm",),"KLAC":("KLA", "KLA Corporation"),
 }
+APOSTROPHES = str.maketrans("‘’", "''")
 
 def safe_link(raw: object) -> str:
     """Accept article URLs only; never interpolate untrusted schemes into HTML."""
@@ -140,24 +145,47 @@ def from_yahoo_items(feed: list) -> list[dict]:
     return normalize_articles(out)
 
 
+def _clean_company_names(values: tuple, symbol: str) -> list[str]:
+    aliases = []
+    for value in values:
+        name = str(value or "").strip().translate(APOSTROPHES)
+        name = re.sub(
+            r"(?i)[,\s]+(?:incorporated|inc\.?|corp\.?|corporation|ltd\.?|"
+            r"limited|plc|co\.?|holdings?)$",
+            "", name,
+        ).strip(" ,.-")
+        if len(name) >= 4 and name.casefold() not in {
+            symbol.casefold(), "technology", "industries", "holdings", "group",
+        }:
+            aliases.append(name)
+    return aliases
+
+
 @st.cache_data(ttl=86400, show_spinner=False)
 def company_aliases(symbol: str) -> tuple[str, ...]:
-    """Resolve names for newly added tickers; default watchlist uses curated names."""
+    """Resolve the company behind a ticker, using exact-symbol quotes as a fallback."""
     if symbol in HEADLINE_ALIASES:
         return HEADLINE_ALIASES[symbol]
     aliases = []
     try:
         info = yf.Ticker(symbol).info or {}
-        for field in ("shortName", "longName", "displayName"):
-            name = str(info.get(field) or "").strip()
-            if not name:
-                continue
-            name = re.sub(r"(?i)\s+(?:incorporated|inc\.?|corp\.?|corporation|ltd\.?|limited|plc|co\.?|holdings?)$", "", name).strip(" ,.-")
-            # A one-word generic value like 'Technology' produces weak matches.
-            if len(name) >= 4 and name.lower() not in {"technology", "industries", "holdings", "group"}:
-                aliases.append(name)
+        aliases = _clean_company_names(
+            (info.get("shortName"), info.get("longName"), info.get("displayName")), symbol,
+        )
     except Exception:
         pass
+    if not aliases:
+        try:
+            quotes = yf.Search(
+                symbol, max_results=8, news_count=0, timeout=6, raise_errors=False,
+            ).quotes
+            quote = next(
+                (item for item in quotes if item.get("symbol") == symbol),
+                {},
+            )
+            aliases = _clean_company_names((quote.get("shortname"), quote.get("longname")), symbol)
+        except Exception:
+            pass
     # A standalone distinctive first brand word (e.g., 'Micron') may appear
     # where the full corporate name does not. Skip generic corporate adjectives.
     generic = {"global", "international", "general", "american", "united",
@@ -172,6 +200,7 @@ def company_aliases(symbol: str) -> tuple[str, ...]:
 
 def company_in_headline(title: str, symbol: str, aliases: tuple[str, ...]) -> bool:
     """STRICT: no broad sector headlines merely associated with the ticker feed."""
+    title = title.translate(APOSTROPHES)
     for name in aliases:
         if re.search(r"(?<![\w])" + re.escape(name) + r"(?![\w])", title, re.IGNORECASE):
             return True
@@ -319,14 +348,16 @@ def google_news_rss_search(query: str) -> list[dict]:
 
 
 @st.cache_data(ttl=1800, show_spinner=False)
-def fetch_company_news(symbol: str, limit: int = 60) -> list[dict]:
-    """Combine feeds before enforcing the strict seven-day headline filter.
-
-    GNews runs when configured even if Yahoo has enough results.
-    Google News RSS requires no API key.
-    """
+def fetch_company_news(
+    symbol: str, limit: int = 60, *, gnews_fallback_only: bool = False,
+) -> list[dict]:
+    """Search the ticker feed and company name within the seven-day window."""
     aliases = company_aliases(symbol)
-    query = aliases[0] if aliases else symbol
+    query = next(
+        (name for name in aliases if name.casefold() != symbol.casefold()),
+        aliases[0] if aliases else symbol,
+    )
+    max_headlines = max(1, min(int(limit), 100))
     records = []
     if existing_fetch_stock_news is not None:
         try:
@@ -336,17 +367,21 @@ def fetch_company_news(symbol: str, limit: int = 60) -> list[dict]:
     records.extend(yahoo_ticker_feed(symbol))
     records.extend(yahoo_company_search(query))
     key = gnews_key()
-    if key:
+    if key and not gnews_fallback_only:
         records.extend(gnews_company_search(query, key))
     records.extend(google_news_rss_search(query))
-    return filter_company_week(records, symbol, aliases)[:max(1, min(int(limit), 100))]
+    clean = filter_company_week(records, symbol, aliases)
+    if key and gnews_fallback_only and len(clean) < max_headlines:
+        records.extend(gnews_company_search(query, key))
+        clean = filter_company_week(records, symbol, aliases)
+    return clean[:max_headlines]
 
 
 def clear_company_news_caches() -> None:
     """Clear all headline provider caches, without touching saved groups."""
     for fetcher in (
         fetch_company_news, yahoo_ticker_feed, yahoo_company_search,
-        gnews_company_search, google_news_rss_search,
+        gnews_company_search, google_news_rss_search, company_aliases,
     ):
         fetcher.clear()
     if existing_fetch_stock_news is not None:

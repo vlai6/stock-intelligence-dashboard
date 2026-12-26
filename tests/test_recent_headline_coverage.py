@@ -8,10 +8,11 @@ import ast
 from datetime import datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-for name in ("news_shared.py", "news_ai_shared.py", "pages/2_News_Sentiment.py"):
+for name in ("news_shared.py", "news_ai_shared.py", "pages/1_News_Screen.py", "pages/2_News_Sentiment.py"):
     ast.parse((ROOT / name).read_text(encoding="utf-8"), filename=name)
 
 
@@ -98,6 +99,65 @@ def test_gnews_and_rss_are_checked_even_when_yahoo_has_many_articles(monkeypatch
     assert calls == [("gnews", "ServiceNow"), ("rss", "ServiceNow")]
 
 
+def test_screener_searches_company_name_even_with_six_ticker_matches(monkeypatch):
+    import news_shared as n
+
+    now = datetime.now(n.MARKET_TZ)
+
+    def article(title, days):
+        return {"title": title, "date": now - timedelta(days=days),
+                "link": "https://example.com/news", "source": "Test"}
+
+    ticker_articles = [article(f"ServiceNow (NOW) headline {i}", 3) for i in range(6)]
+    name_title = "ServiceNow expands its enterprise software platform"
+    calls = []
+    monkeypatch.setattr(n, "existing_fetch_stock_news", None)
+    monkeypatch.setattr(n, "yahoo_ticker_feed", lambda symbol: ticker_articles)
+
+    def name_search(query):
+        calls.append(query)
+        return [
+            article(name_title, 1),
+            article("Enterprise software shares rise", 1),
+            article("ServiceNow historic coverage", 8),
+        ]
+
+    monkeypatch.setattr(n, "yahoo_company_search", name_search)
+    monkeypatch.setattr(n, "google_news_rss_search", lambda query: [article(name_title, 1)])
+    monkeypatch.setattr(n, "gnews_key", lambda: "test-key")
+    monkeypatch.setattr(n, "gnews_company_search", lambda *args: calls.append("GNews") or [])
+    n.fetch_company_news.clear()
+    result = n.fetch_company_news("NOW", limit=6, gnews_fallback_only=True)
+    assert calls == ["ServiceNow"]
+    titles = [item["title"] for item in result]
+    assert titles == [name_title] + [item["title"] for item in ticker_articles[:5]]
+
+    screener = (ROOT / "pages/1_News_Screen.py").read_text(encoding="utf-8")
+    assert "_symbol, limit=MAX_HEADLINES, gnews_fallback_only=True" in screener
+    assert "clear_company_news_caches()" in screener
+
+
+def test_company_name_falls_back_to_exact_yahoo_quote(monkeypatch):
+    import news_shared as n
+
+    monkeypatch.setattr(n.yf, "Ticker", lambda symbol: SimpleNamespace(info={}))
+
+    def mock_search(query, **kwargs):
+        assert query == "ZZZZ"
+        assert kwargs["news_count"] == 0
+        return SimpleNamespace(quotes=[
+            {"symbol": "ZZZY", "shortname": "Wrong Company"},
+            {"symbol": "ZZZZ", "shortname": "Juniper Lake, Inc."},
+        ])
+
+    monkeypatch.setattr(n.yf, "Search", mock_search)
+    n.company_aliases.clear()
+    assert n.company_aliases("ZZZZ")[0] == "Juniper Lake"
+    assert n.company_in_headline(
+        "Dick’s Sporting Goods expands online sales", "DKS", n.company_aliases("DKS"),
+    )
+
+
 def test_refresh_clears_every_feed_cache_without_resetting_watchlists(monkeypatch):
     import news_shared as n
     calls = []
@@ -108,7 +168,7 @@ def test_refresh_clears_every_feed_cache_without_resetting_watchlists(monkeypatc
         return provider
     providers = (
         "fetch_company_news", "yahoo_ticker_feed", "yahoo_company_search",
-        "gnews_company_search", "google_news_rss_search",
+        "gnews_company_search", "google_news_rss_search", "company_aliases",
     )
     for name in providers:
         monkeypatch.setattr(n, name, fake_provider(name))
