@@ -4,10 +4,12 @@ import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from regression_scanner.email_report import html_report, plain_report
 from regression_scanner.schedule_guard import (
     EDT_CRON, EST_CRON, EDT_BACKUP_CRON, EST_BACKUP_CRON, LOCAL_CRONS,
     should_send, scheduled_delivery_exists, daily_delivery_exists, is_scheduled_trigger,
@@ -179,3 +181,36 @@ assert 'message["Date"] = format_datetime' in mailer
 html = (ROOT / "regression_scanner/email_report.py").read_text()
 assert "<details" not in html and 'style="display:none' not in html
 print("PASS: native late-day fallback, external morning gate, DST and one-digest deduplication")
+
+prime = dict(ticker="BIG", name="Big & Co. <Holdings>", bucket="50B+", session="2026-12-24",
+             z_score=-3.22, close=104.25, regression=120, sigma=5,
+             lower_3=105, lower_4=100, intrinsic_value=130,
+             upside_downside_pct=24.7, margin_of_safety_pct=19.8,
+             tradingview='https://www.tradingview.com/chart/?symbol=BIG&layout="daily"')
+small = dict(ticker="SMALL", name="Small Co.", bucket="2-5B", z_score=-4.05,
+             close=30, regression=50, lower_3=35, lower_4=30,
+             valuation_note="No cash flow <reported>", tradingview="javascript:alert(1)")
+report_args = dict(started=at(2026, 12, 24, 13, 30), signals=[small, prime], alerts=[prime],
+                   failed=["2-5B"], reports=[], years=10,
+                   assumptions=SimpleNamespace(growth=.05, wacc=.1, terminal_growth=.025))
+rendered = html_report(**report_args)
+assert rendered.count('aria-label="Qualifying stocks"') == 1
+assert rendered.count('scope="col"') == 9
+assert rendered.count('scope="row"') == 2
+assert rendered.index("$50B+ Stocks") < rendered.index("$2-5B Stocks")
+assert rendered.index("Qualifying stocks") < rendered.index("Reading the signals.")
+assert "Prime research signal" in rendered and "NEW / WORSENED" in rendered
+assert "Big &amp; Co. &lt;Holdings&gt;" in rendered and "No cash flow &lt;reported&gt;" in rendered
+assert 'symbol=BIG&amp;layout=&quot;daily&quot;' in rendered and "javascript:" not in rendered
+for expected in ("−3.22σ", "$104.25", "$120.00", "−2.75σ</span> $106.25", "$105.00", "$100.00",
+                 "$130.00", "+24.7%", "+19.8%", "N/A", "PARTIAL SCAN", "2.5% terminal growth"):
+    assert expected in rendered, expected
+plain = plain_report(**report_args)
+stock_lines = [line for line in plain.splitlines() if line.startswith(("BIG ", "SMALL "))]
+assert len(stock_lines) == 2
+assert all(value in stock_lines[0] for value in ("−3.22σ", "$104.25", "$120.00", "$106.25", "$130.00", "+24.7%", "+19.8%", "Chart https://"))
+assert "No cash flow <reported>" in stock_lines[1] and "javascript:" not in plain
+assert "No qualifying stocks identified" in html_report(**{**report_args, "signals": []})
+limited = html_report(**{**report_args, "signals": [prime] * 101})
+assert limited.count('scope="row"') == 100 and "Only 100 of 101 displayed" in limited
+print("PASS: horizontal email layout, populated fields, text fallback, safe links and display limits")
