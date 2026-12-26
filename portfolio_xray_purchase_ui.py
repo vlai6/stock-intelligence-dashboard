@@ -105,7 +105,7 @@ def _render_trade_editor(portfolios: dict[str, list[dict]]) -> None:
     names = list(portfolios)
     name = names[0]
     if len(names) > 1:
-        name = st.selectbox("Portfolio to edit", names, key=f"{prefix}_portfolio")
+        name = st.selectbox("Portfolio to edit", names, key=f"{prefix}_portfolio", width=260)
     rows = portfolios[name]
     total_rows = sum(_has_trade_input(row) for group in portfolios.values() for row in group)
     row_count = len(rows) + (total_rows < MAX_ROWS)
@@ -120,7 +120,7 @@ def _render_trade_editor(portfolios: dict[str, list[dict]]) -> None:
         if state.get(page_key, 0) >= page_count:
             state[page_key] = page_count - 1
         page = st.selectbox(
-            "Transaction rows", range(page_count), key=page_key,
+            "Transaction rows", range(page_count), key=page_key, width=180,
             format_func=lambda idx: f"{idx * ROWS_PER_PAGE + 1}–{min(row_count, (idx + 1) * ROWS_PER_PAGE)}",
         )
     widths = [1.2, 1, 1, 1.1]
@@ -189,7 +189,7 @@ def render_purchase_history() -> None:
         status, message = feedback
         getattr(st, status)(message)
 
-    with st.container(key="historical_transaction_editor", border=True):
+    with st.container(key="historical_transaction_editor", border=True, width=640):
         with st.container(horizontal=True, gap="small"):
             submitted = st.button(
                 "Calculate returns", type="primary", width="content",

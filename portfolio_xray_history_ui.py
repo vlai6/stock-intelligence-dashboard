@@ -200,7 +200,7 @@ def render_historical_returns(
     source = st.selectbox(
         "Return calculation method",
         ["Transaction History", "Allocation Simulation"],
-        key=source_key,
+        key=source_key, width=280,
         help="Transaction History uses dated buys and sells. "
              "Allocation Simulation models a hypothetical fixed starting allocation.",
     )
@@ -216,63 +216,62 @@ def render_historical_returns(
     names = _sync_history_portfolio_selection()
 
     # Additional portfolio selectors appear only in comparison mode.
-    mode_col, _spacer = st.columns([2.3, 4.7], gap="small")
-    with mode_col:
-        mode = st.selectbox(
-            "Analysis mode",
-            ["Single Portfolio", "Compare Multiple Portfolios"],
-            key=HISTORY_MODE_KEY,
-            label_visibility="collapsed",
-            on_change=_reset_historical_results,
-        )
+    mode = st.selectbox(
+        "Analysis mode",
+        ["Single Portfolio", "Compare Multiple Portfolios"],
+        key=HISTORY_MODE_KEY, width=280,
+        label_visibility="collapsed",
+        on_change=_reset_historical_results,
+    )
 
     is_compare = mode == "Compare Multiple Portfolios"
     today = date.today()
     latest = today - timedelta(days=1)
     default_start = max(date(2000, 1, 1), today - timedelta(days=365))
-    selector_col, date_col, run_col = st.columns(
-        [2.1, 1.65, 1.9], gap="small", vertical_alignment="bottom"
-    )
-    selected: list[str] = []
-    with selector_col:
-        if is_compare:
-            # Preserve user choices across reruns, but discard deleted names.
-            state = st.session_state
-            current = state.get(HISTORY_MULTI_KEY)
-            if not isinstance(current, list):
-                current = []
-                active = loaded_portfolio_chart_name()
-                if active in names:
-                    current = [active]
-            state[HISTORY_MULTI_KEY] = [
-                name for name in current if name in names
-            ][:5]
-            st.multiselect(
-                "Portfolios to compare", options=names,
-                key=HISTORY_MULTI_KEY, max_selections=5,
-                placeholder="Select 2–5 saved portfolios",
-                on_change=_reset_historical_results,
-            )
-            selected = list(st.session_state.get(HISTORY_MULTI_KEY, []))
-        else:
-            st.selectbox(
-                "Portfolio", options=names, index=None,
-                placeholder=("Current / unsaved" if names else "No saved portfolios"),
-                disabled=not names, key=HISTORY_PORTFOLIO_KEY,
-                on_change=_change_history_portfolio,
-                help="Choosing a saved portfolio also loads it into the main Portfolio X-Ray.",
-            )
-    with date_col:
-        start = st.date_input(
-            "Start date", value=default_start, min_value=date(2000, 1, 1),
-            max_value=latest, key="portfolio_xray_history_start",
+    with st.container(width=640):
+        selector_col, date_col, run_col = st.columns(
+            [2.1, 1.65, 1.9], gap="small", vertical_alignment="bottom"
         )
-    with run_col:
-        clicked = st.button(
-            "Calculate returns", type="primary",
-            disabled=is_compare and len(selected) < 2,
-            key="portfolio_xray_calculate_history", use_container_width=True,
-        )
+        selected: list[str] = []
+        with selector_col:
+            if is_compare:
+                # Preserve user choices across reruns, but discard deleted names.
+                state = st.session_state
+                current = state.get(HISTORY_MULTI_KEY)
+                if not isinstance(current, list):
+                    current = []
+                    active = loaded_portfolio_chart_name()
+                    if active in names:
+                        current = [active]
+                state[HISTORY_MULTI_KEY] = [
+                    name for name in current if name in names
+                ][:5]
+                st.multiselect(
+                    "Portfolios to compare", options=names,
+                    key=HISTORY_MULTI_KEY, max_selections=5,
+                    placeholder="Select 2–5 saved portfolios",
+                    on_change=_reset_historical_results,
+                )
+                selected = list(st.session_state.get(HISTORY_MULTI_KEY, []))
+            else:
+                st.selectbox(
+                    "Portfolio", options=names, index=None,
+                    placeholder=("Current / unsaved" if names else "No saved portfolios"),
+                    disabled=not names, key=HISTORY_PORTFOLIO_KEY,
+                    on_change=_change_history_portfolio,
+                    help="Choosing a saved portfolio also loads it into the main Portfolio X-Ray.",
+                )
+        with date_col:
+            start = st.date_input(
+                "Start date", value=default_start, min_value=date(2000, 1, 1),
+                max_value=latest, key="portfolio_xray_history_start",
+            )
+        with run_col:
+            clicked = st.button(
+                "Calculate returns", type="primary",
+                disabled=is_compare and len(selected) < 2,
+                key="portfolio_xray_calculate_history", width="content",
+            )
 
     if is_compare:
         if len(selected) < 2:
