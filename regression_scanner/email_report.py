@@ -56,6 +56,14 @@ def _extra_threshold(row: dict) -> str | None:
         return None
 
 
+def _price_thresholds(row: dict) -> list[tuple[str, str]]:
+    thresholds = [("−3σ", _money(row.get("lower_3"))), ("−4σ", _money(row.get("lower_4")))]
+    extra = _extra_threshold(row)
+    if extra:
+        thresholds.insert(0, ("−2.75σ", extra))
+    return thresholds
+
+
 def _safe_link(value: str) -> str:
     """Reject non-web schemes; escape the result separately for HTML attributes."""
     url = str(value or "").strip()
@@ -144,13 +152,6 @@ def plain_report(*, started: datetime, signals: list[dict], alerts: list[dict], 
         f"{len(alerts)} NEW OR WORSENED  |  {years:g}-year regression",
         _coverage_text(failed),
         "",
-        "HOW TO READ THE SIGNAL",
-        "−3σ = stock price is at least 3 historical residual standard deviations below its regression trend.",
-        "−4σ = stock price is at least 4 historical residual standard deviations below its regression trend.",
-        "Alert threshold: $2–50B at −3σ or lower; $50B+ at −2.75σ or lower.",
-        "A $50B+ stock below −3σ could be a prime buying opportunity for further research, not an automatic buy.",
-        "The −3σ/−4σ prices are threshold lines, not forecast prices or buy targets.",
-        "",
         "STOCKS — LARGEST MARKET CAP FIRST; MOST NEGATIVE Z-SCORE WITHIN EACH GROUP",
         "-" * 52,
     ]
@@ -160,17 +161,41 @@ def plain_report(*, started: datetime, signals: list[dict], alerts: list[dict], 
     for bucket, bucket_rows in grouped_signals(signals):
         if shown >= 100:
             break
-        lines.extend(["", f"{bucket} STOCKS", "=" * 52])
+        lines.extend(["", f"${bucket} STOCKS  |  {len(bucket_rows)} qualifying", "=" * 52])
         for row in bucket_rows:
             if shown >= 100:
                 break
             shown += 1
-            lines.append(f"{shown}. {'NEW / WORSENED' if row['ticker'] in new else 'EXISTING'}")
-            lines.append(formatted_signal(row))
-            lines.append("-" * 52)
+            status = "NEW / WORSENED" if row["ticker"] in new else "EXISTING"
+            if bucket == "50B+" and float(row["z_score"]) <= -3.0:
+                status += ", PRIME RESEARCH SIGNAL"
+            thresholds = ", ".join(f"{label} {value}" for label, value in _price_thresholds(row))
+            values = [
+                f"{row['ticker']} {row.get('name') or ''}".rstrip(), status,
+                f"{_z(row['z_score'])} ({_zone(row)})",
+                f"Close {_money(row.get('close'))}", f"Trend {_money(row.get('regression'))}",
+                f"Thresholds {thresholds}", f"DCF/share {_money(row.get('intrinsic_value'))}",
+            ]
+            if row.get("intrinsic_value") in (None, ""):
+                values.append(str(row.get("valuation_note") or "Financial data unavailable"))
+            else:
+                values.extend([
+                    f"Upside/downside {_percent(row.get('upside_downside_pct'))}",
+                    f"Margin of safety {_percent(row.get('margin_of_safety_pct'))}",
+                ])
+            link = _safe_link(row.get("tradingview", ""))
+            if link:
+                values.append(f"Chart {link}")
+            lines.append(" | ".join(values))
     if len(signals) > 100:
         lines.append(f"Only the first 100 of {len(signals)} signals are shown; the full CSV is saved locally.")
     lines += [
+        "",
+        "HOW TO READ THE SIGNAL",
+        "−3σ and −4σ are 3 and 4 historical residual standard deviations below the regression trend.",
+        "Alert threshold: $2–50B at −3σ or lower; $50B+ at −2.75σ or lower.",
+        "A $50B+ stock at or below −3σ is flagged for further fundamental research.",
+        "Threshold prices mark signal boundaries.",
         "",
         "MODEL NOTES",
         f"Regression: {years:g} years, 250 trading sessions/year, regular-session closing prices.",
@@ -192,6 +217,76 @@ def plain_report(*, started: datetime, signals: list[dict], alerts: list[dict], 
     return "\n".join(lines)
 
 
+def _html_signal_row(row: dict, new: set[str]) -> str:
+    ticker = row["ticker"]
+    company = escape(str(row.get("name") or ""))
+    status = "NEW / WORSENED" if ticker in new else "EXISTING"
+    score = float(row["z_score"])
+    prime = ""
+    if row.get("bucket") == "50B+" and score <= -3.0:
+        prime = (' <strong style="display:inline-block;color:#b3f5d0;background:#193a30;'
+                 'padding:2px 4px;border-radius:3px;">Prime research signal</strong>')
+    stock = (f'<strong style="color:#f0f7ff;">{escape(ticker)}</strong> '
+             f'<span style="font-size:11px;color:#b6cbdc;">{company}</span>'
+             f'<div style="font-size:10px;color:#a3b8cc;margin-top:3px;">{status}{prime}</div>')
+    score_color = "#ffc5d2" if score <= -4.0 else "#ffe1a3"
+    signal = (f'<strong style="color:{score_color};white-space:nowrap;">{escape(_z(score))}</strong>'
+              f'<div style="font-size:10px;color:{score_color};margin-top:2px;">{escape(_zone(row).capitalize())}</div>')
+    thresholds = ' &nbsp; '.join(
+        f'<span style="white-space:nowrap;"><span style="color:#a3b8cc;">{escape(label)}</span> {escape(value)}</span>'
+        for label, value in _price_thresholds(row)
+    )
+    intrinsic = row.get("intrinsic_value")
+    dcf = escape(_money(intrinsic))
+    upside = margin = "—"
+    if intrinsic in (None, ""):
+        note = escape(str(row.get("valuation_note") or "Financial data unavailable"))
+        dcf += f'<div style="font-size:10px;color:#a8bed2;overflow-wrap:anywhere;">{note}</div>'
+    else:
+        upside = escape(_percent(row.get("upside_downside_pct")))
+        margin = escape(_percent(row.get("margin_of_safety_pct")))
+    chart = "—"
+    link = _safe_link(row.get("tradingview", ""))
+    if link:
+        chart = (f'<a href="{escape(link, quote=True)}" style="color:#85cef7;text-decoration:underline;">'
+                 'TradingView ↗</a>')
+    values = (stock, signal, escape(_money(row.get("close"))), escape(_money(row.get("regression"))),
+              thresholds, dcf, upside, margin, chart)
+    cell_style = ('padding:6px 8px;vertical-align:middle;text-align:left;background:#0f1c2a;'
+                  'border-bottom:1px solid #263b50;color:#d8e7f2;font-weight:normal;')
+    cells = [f'<th scope="row" style="{cell_style}">{values[0]}</th>']
+    cells.extend(f'<td style="{cell_style}">{value}</td>' for value in values[1:])
+    return '<tr>' + ''.join(cells) + '</tr>'
+
+
+def _html_signal_table(signals: list[dict], new: set[str]) -> str:
+    columns = (("Stock / status", 18), ("Z-score / zone", 10), ("Closing price", 8),
+               ("Regression trend", 9), ("Price thresholds", 18), ("DCF / share", 9),
+               ("Upside / downside", 10), ("Margin of safety", 10), ("Chart", 8))
+    blocks = ['<div style="width:100%;overflow-x:auto;">'
+              '<table aria-label="Qualifying stocks" cellpadding="0" cellspacing="0" '
+              'style="width:100%;min-width:880px;table-layout:fixed;border-collapse:collapse;'
+              'border:1px solid #29435c;font-size:12px;line-height:1.35;"><thead><tr>']
+    for label, width in columns:
+        blocks.append(f'<th scope="col" style="width:{width}%;background:#172a3d;padding:7px 8px;'
+                      f'text-align:left;font-size:11px;color:#b9d2e8;">{label}</th>')
+    blocks.append('</tr></thead>')
+    remaining = 100
+    for bucket, rows in grouped_signals(signals):
+        if remaining <= 0:
+            break
+        blocks.append(f'<tbody><tr><th scope="rowgroup" colspan="{len(columns)}" '
+                      'style="background:#132e45;border-left:3px solid #429fd0;padding:5px 8px;'
+                      'text-align:left;color:#f1f9ff;font-size:12px;">'
+                      f'${escape(bucket)} Stocks &nbsp; <span style="font-weight:normal;color:#a9c2d8;">'
+                      f'{len(rows)} qualifying</span></th></tr>')
+        blocks.extend(_html_signal_row(row, new) for row in rows[:remaining])
+        blocks.append('</tbody>')
+        remaining -= len(rows)
+    blocks.append('</table></div>')
+    return ''.join(blocks)
+
+
 def html_report(*, started: datetime, signals: list[dict], alerts: list[dict], failed: list[str],
                 reports: list[dict], years: float, assumptions=None, ai_summary: str | None = None) -> str:
     """Gmail-friendly inline CSS. Every dynamic company name/link is escaped."""
@@ -201,117 +296,39 @@ def html_report(*, started: datetime, signals: list[dict], alerts: list[dict], f
     e = escape
     session = _session_label(signals, reports)
     blocks: list[str] = []
-    blocks.append('''<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head>
+    blocks.append('''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head>
 <body bgcolor="#050912" style="margin:0;padding:0;background:#050912;color:#e4edf7;font-family:Arial,Helvetica,sans-serif;color-scheme:dark;">
-<div style="max-width:700px;margin:0 auto;padding:28px 14px;">
+<div style="max-width:1200px;margin:0 auto;padding:24px 12px;">
 <div style="background:#0b1420;border:1px solid #22364a;border-top:3px solid #368dbb;border-radius:12px;padding:24px;">
 <div style="font-size:12px;letter-spacing:1.5px;font-weight:bold;color:#66b7e5;">REGRESSION STOCK SCANNER</div>''')
     blocks.append(f'<h1 style="font-size:24px;line-height:1.25;margin:10px 0 8px;color:#f1f7fd;">Potentially Undervalued Stocks — {len(signals)} signals</h1>')
     blocks.append(f'<div style="color:#99aec4;font-size:13px;">{e(started.strftime("%b %d, %Y • %I:%M %p"))} ET &nbsp;·&nbsp; Prices through {e(session)} &nbsp;·&nbsp; {years:g}-year lookback</div>')
-    blocks.append('<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:19px 0 16px;border-collapse:collapse;"><tr>')
+    blocks.append('<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:16px 0 8px;border-collapse:collapse;"><tr>')
     for value,label in ((at_four,"BELOW −4σ"),(at_275_or_lower,"$50B+ AT OR BELOW −2.75σ"),(len(alerts),"NEW / WORSENED")):
-        blocks.append(f'<td style="width:33.3%;border:1px solid #29435c;background:#101f30;padding:15px 7px;text-align:center;vertical-align:top;">'
-                      f'<div style="font-size:26px;font-weight:bold;color:#f2f9ff;">{value}</div>'
-                      f'<div style="font-size:10px;font-weight:bold;color:#a6c1d8;letter-spacing:0.4px;line-height:1.45;">{label}</div></td>')
+        blocks.append(f'<td style="width:33.3%;border:1px solid #29435c;background:#101f30;padding:7px 9px;vertical-align:middle;">'
+                      f'<strong style="font-size:19px;color:#f2f9ff;vertical-align:middle;">{value}</strong> &nbsp;'
+                      f'<span style="font-size:10px;color:#a6c1d8;line-height:1.45;">{label}</span></td>')
     blocks.append('</tr></table>')
     if failed:
         blocks.append('<div style="background:#342719;border:1px solid #9c7139;border-radius:8px;'
-                      'padding:13px 15px;margin-bottom:16px;color:#ffdfaa;font-size:13px;line-height:1.5;">'
-                      '<strong>PARTIAL SCAN — some opportunities may be missing.</strong><br>'
+                      'padding:7px 10px;margin-bottom:10px;color:#ffdfaa;font-size:12px;line-height:1.5;">'
+                      '<strong>PARTIAL SCAN.</strong> Some opportunities may be missing. '
                       f'Incomplete buckets: {e(", ".join(failed))}</div>')
     else:
         blocks.append('<div style="font-size:12px;color:#9fb5c7;margin-bottom:14px;">'
                       'All five market-cap buckets completed without reported data errors.</div>')
-    blocks.append('<div style="background:#10263a;border:1px solid #244965;border-left:4px solid #3e9bcc;color:#d2e3f1;padding:12px 14px;'
-                  'border-radius:6px;font-size:13px;line-height:1.55;margin:0 0 20px;">'
-                  '<strong>What does the standard deviation mean?</strong><br>'
-                  '<strong>−3σ:</strong> Price is at least 3 historical residual standard deviations below its regression trend.<br>'
-                  '<strong>−4σ:</strong> Price is at least 4 below that trend (a more extreme deviation).<br>'
-                  '<strong>Alert rules:</strong> $2–50B at −3σ or lower; $50B+ at −2.75σ or lower.<br>'
-                  '<strong>Prime opportunity note:</strong> $50B+ at −3σ could be a prime buying opportunity for further fundamental research—not an automatic buy.<br>'
-                  '<span style="color:#a3bdd2;">Threshold prices are boundary lines—not price targets or forecasts.</span>'
-                  '</div>')
-    blocks.append('<h2 style="font-size:16px;margin:10px 0 14px;color:#e9f4fd;">Qualifying stocks <span style="font-size:12px;color:#9bb2c8;font-weight:normal;">· largest market cap first, most negative Z-score within each group</span></h2>')
-    if not signals:
+    blocks.append('<h2 style="font-size:16px;margin:12px 0 8px;color:#e9f4fd;">Qualifying stocks</h2>')
+    if signals:
+        blocks.append(_html_signal_table(signals, new))
+    else:
         blocks.append('<p style="font-size:14px;color:#bcd0e2;">No qualifying stocks identified in the covered symbols.</p>')
-    shown = 0
-    for bucket_name, bucket_rows in grouped_signals(signals):
-        if shown >= 100:
-            break
-        blocks.append('<div style="background:#102a40;border:1px solid #254d6c;border-left:5px solid #429fd0;'
-                      'padding:12px 14px;margin:24px 0 12px;border-radius:5px;">'
-                      f'<strong style="font-size:19px;color:#f1f9ff;">${e(bucket_name)} Stocks</strong>'
-                      f'<span style="margin-left:9px;font-size:12px;color:#a9c2d8;">{len(bucket_rows)} qualifying</span>'
-                      '</div>')
-        for row in bucket_rows:
-            if shown >= 100:
-                break
-            shown += 1
-            index = shown
-            is_four = float(row["z_score"]) <= -4.0
-            badge_text = _zone(row)
-            badge_bg = "#4a2833" if is_four else "#493619"
-            badge_fg = "#ffc5d2" if is_four else "#ffe1a3"
-            ticker = e(str(row.get("ticker", "")))
-            company = e(str(row.get("name", "")))
-            bucket = e(str(row.get("bucket", "")))
-            current_label = "NEW / WORSENED" if row.get("ticker") in new else "EXISTING"
-            blocks.append('<div style="background:#0e1a28;border:1px solid #274057;border-radius:10px;padding:17px;margin:0 0 13px;">')
-            blocks.append('<div style="margin-bottom:10px;color:#f2f8fd;">'
-                          f'<span style="font-size:18px;font-weight:bold;">{index}. {ticker}</span>'
-                          f'<span style="margin-left:9px;font-size:13px;color:#b6cbdc;">{company}</span>'
-                          f'<strong style="display:inline-block;margin-left:9px;font-size:13px;color:#e1edf9;">'
-                          f'Market cap: ${bucket}</strong></div>')
-            if row.get("bucket") == "50B+" and float(row["z_score"]) <= -3.0:
-                blocks.append(
-                    '<div style="display:block;background:#102e29;border:1px solid #307b5e;'
-                    'border-left:4px solid #34bf82;border-radius:6px;padding:9px 11px;'
-                    'margin:3px 0 12px;font-size:13px;line-height:1.5;'
-                    'font-weight:bold;color:#b3f5d0;">'
-                    'Prime opportunity research signal: $50B+ below −3σ. '
-                    'Verify fundamentals before buying.'
-                    '</div>'
-                )
-            blocks.append(f'<div style="margin-bottom:13px;font-size:11px;">'
-                          f'<span style="display:inline-block;background:{badge_bg};color:{badge_fg};padding:5px 9px;'
-                          f'border-radius:5px;font-weight:bold;">{badge_text}</span>'
-                          f'<span style="margin-left:8px;color:#a3b8cc;">{current_label}</span></div>')
-            blocks.append('<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin-bottom:11px;"><tr>')
-            for label,val in (("CLOSING PRICE",_money(row.get("close"))),
-                              ("Z-SCORE",_z(row.get("z_score"))),
-                              ("REGRESSION TREND",_money(row.get("regression")))):
-                blocks.append(f'<td style="border-top:1px solid #29425a;border-bottom:1px solid #29425a;background:#112134;'
-                              f'padding:10px 5px;vertical-align:top;width:33.3%;">'
-                              f'<div style="font-size:10px;color:#9db8cf;font-weight:bold;">{label}</div>'
-                              f'<div style="font-size:17px;font-weight:bold;margin-top:4px;color:#f0f8ff;">{e(val)}</div></td>')
-            blocks.append('</tr></table>')
-            blocks.append('<div style="font-size:13px;line-height:1.7;color:#d2e2f0;">'
-                          f'<strong>−3σ price threshold:</strong> {e(_money(row.get("lower_3")))} '
-                          '&nbsp;&nbsp;|&nbsp;&nbsp; '
-                          f'<strong>−4σ price threshold:</strong> {e(_money(row.get("lower_4")))}'
-                          '</div>')
-            trigger = _extra_threshold(row)
-            if trigger:
-                blocks.append(f'<div style="font-size:13px;line-height:1.7;color:#d2e2f0;"><strong>−2.75σ alert threshold:</strong> {e(trigger)}</div>')
-            intrinsic = row.get("intrinsic_value")
-            if intrinsic is None or intrinsic == "":
-                blocks.append(f'<div style="font-size:13px;line-height:1.6;color:#a8bed2;">'
-                              f'<strong>Intrinsic value:</strong> N/A — {e(str(row.get("valuation_note") or "financial data unavailable"))}</div>')
-            else:
-                blocks.append('<div style="margin:8px 0 3px;padding:11px 12px;background:#14263b;border:1px solid #2b4562;border-radius:6px;color:#dfedfa;'
-                              'font-size:13px;line-height:1.7;">'
-                              f'<strong>DCF intrinsic value:</strong> {e(_money(intrinsic))}/share<br>'
-                              f'<strong>Upside / downside:</strong> {e(_percent(row.get("upside_downside_pct")))}'
-                              '&nbsp;&nbsp;|&nbsp;&nbsp;'
-                              f'<strong>Margin of safety:</strong> {e(_percent(row.get("margin_of_safety_pct")))}'
-                              '</div>')
-            link = _safe_link(row.get("tradingview", ""))
-            if link:
-                blocks.append(f'<a href="{e(link, quote=True)}" style="display:inline-block;margin-top:11px;'
-                              'font-size:13px;font-weight:bold;color:#66c2fa;text-decoration:underline;">View TradingView chart</a>')
-            blocks.append('</div>')
     if len(signals) > 100:
         blocks.append(f'<p style="font-size:12px;color:#9fb5c8;">Only 100 of {len(signals)} displayed. Full CSV saved locally.</p>')
+    blocks.append('<div style="margin:15px 0 0;color:#b6cbdc;font-size:12px;line-height:1.55;">'
+                  '<strong>Reading the signals.</strong> A Z-score of −3σ or −4σ means the price is 3 or 4 '
+                  'historical residual standard deviations below its regression trend. Alert thresholds are '
+                  '−3σ for $2–50B stocks and −2.75σ for $50B+ stocks. A $50B+ stock at or below −3σ is flagged '
+                  'for further fundamental research. Threshold prices mark signal boundaries.</div>')
     blocks.append('<div style="border-top:1px solid #293e54;padding-top:16px;margin-top:17px;'
                   'font-size:12px;color:#a6bbce;line-height:1.6;">'
                   f'<strong>Method:</strong> {years:g}-year linear regression using 250 trading sessions/year and regular-session closes.<br>'
