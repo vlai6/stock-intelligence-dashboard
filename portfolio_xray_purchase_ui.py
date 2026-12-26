@@ -169,23 +169,20 @@ def render_purchase_history() -> None:
         portfolios = {}
         error = str(exc)
     csv_data = export_transaction_csv(portfolios) if portfolios else b""
-    upload_col, export_col, template_col = st.columns(3, gap="small")
-    with upload_col:
-        with st.popover("Import CSV", use_container_width=True):
+    with st.container(horizontal=True, gap="small"):
+        with st.popover("Import CSV", width="content"):
             st.file_uploader(
                 "Transaction CSV", type=["csv"], key=_upload_key(), on_change=_import_transactions,
                 help="Date,Ticker,Action,Amount. Optionally include Portfolio to compare up to five portfolios. "
                      "Files without Action are treated as buys.",
             )
-    with export_col:
         st.download_button(
             "Download CSV", csv_data, "portfolio_transactions.csv", mime="text/csv",
-            use_container_width=True, disabled=not csv_data, key="historical_transaction_download",
+            width="content", disabled=not csv_data, key="historical_transaction_download",
         )
-    with template_col:
         st.download_button(
             "CSV template", SAMPLE_CSV, "portfolio_transactions_template.csv",
-            mime="text/csv", use_container_width=True, key="historical_transaction_template",
+            mime="text/csv", width="content", key="historical_transaction_template",
         )
     feedback = state.pop(FEEDBACK_KEY, None)
     if feedback:
@@ -193,15 +190,13 @@ def render_purchase_history() -> None:
         getattr(st, status)(message)
 
     with st.container(key="historical_transaction_editor", border=True):
-        analyze_col, clear_col = st.columns([2, 1], gap="small")
-        with analyze_col:
+        with st.container(horizontal=True, gap="small"):
             submitted = st.button(
-                "Calculate returns", type="primary", use_container_width=True,
+                "Calculate returns", type="primary", width="content",
                 key="historical_transaction_calculate", disabled=not (portfolios or error),
             )
-        with clear_col:
             st.button(
-                "Clear All", use_container_width=True, key="historical_transaction_clear",
+                "Clear All", width="content", key="historical_transaction_clear",
                 on_click=_clear_transactions,
             )
         _render_trade_editor(draft)
