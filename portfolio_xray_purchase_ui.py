@@ -26,7 +26,6 @@ ACTIVE_KEY = "historical_transaction_active_portfolio"
 GENERATION_KEY = "historical_transaction_generation"
 FEEDBACK_KEY = "historical_transaction_feedback"
 SELECTION_VERSION_KEY = "historical_transaction_selection_v2"
-ROWS_PER_PAGE = 12
 SAMPLE_CSV = (
     "Date,Ticker,Action,Amount\n"
     "2024-01-16,VOO,BUY,100\n"
@@ -181,9 +180,8 @@ def _add_saved_portfolios() -> None:
     if sum(_has_trade_input(row) for rows in merged.values() for row in rows) > MAX_ROWS:
         state[FEEDBACK_KEY] = ("error", f"Compare up to {MAX_ROWS} transactions at a time.")
         return
-    recalculate = RESULT_KEY in state
     _replace_draft(merged, active=active)
-    state["historical_recalculate"] = recalculate
+    state["historical_recalculate"] = True
     state[SAVED_NS + "selection"] = []
     state[FEEDBACK_KEY] = ("success", f"Added {len(additions)} saved portfolio(s) to the comparison.")
 
@@ -222,7 +220,7 @@ def _render_saved_transaction_controls(saved: dict[str, str] | None) -> None:
         st.caption("Restoring saved portfolios…")
         return
 
-    with st.popover("Saved portfolios", width="content"):
+    with st.expander("Compare saved portfolios", expanded=True):
         if not saved:
             st.caption("Save a transaction portfolio to add it to a future comparison.")
         else:
@@ -231,7 +229,7 @@ def _render_saved_transaction_controls(saved: dict[str, str] | None) -> None:
                 max_selections=MAX_PORTFOLIOS,
             )
             st.button(
-                "Add to comparison", on_click=_add_saved_portfolios, disabled=not selected,
+                "Compare selected portfolios", on_click=_add_saved_portfolios, disabled=not selected,
                 key=SAVED_NS + "add", type="primary",
             )
             with st.expander("Delete saved copies"):
@@ -269,49 +267,39 @@ def _render_trade_editor(portfolios: dict[str, list[dict]]) -> None:
         st.caption("The ledger contains 500 rows. Clear a row to add another trade.")
         return
     prefix = f"{prefix}_{names.index(name)}"
-    page_count = (row_count + ROWS_PER_PAGE - 1) // ROWS_PER_PAGE
-    page = 0
-    if page_count > 1:
-        page_key = f"{prefix}_page"
-        if state.get(page_key, 0) >= page_count:
-            state[page_key] = page_count - 1
-        page = st.selectbox(
-            "Transaction rows", range(page_count), key=page_key, width=180,
-            format_func=lambda idx: f"{idx * ROWS_PER_PAGE + 1}–{min(row_count, (idx + 1) * ROWS_PER_PAGE)}",
-        )
-    widths = [1.2, 1, 1, 1.1]
-    for column, label in zip(st.columns(widths, gap="small"), ("Date", "Ticker", "Buy/Sell", "Amount ($)")):
-        column.caption(label)
-    start = page * ROWS_PER_PAGE
-    for index in range(start, min(row_count, start + ROWS_PER_PAGE)):
-        row = rows[index] if index < len(rows) else {}
-        key = f"{prefix}_{index}"
-        date_col, ticker_col, action_col, amount_col = st.columns(widths, gap="small")
-        callback = {"on_change": _capture_trade, "args": (name, index, key)}
-        with date_col:
-            st.date_input(
-                f"Date {index + 1}", value=row.get("date"), min_value=EARLIEST,
-                max_value=date.today(), format="YYYY-MM-DD", key=f"{key}_date",
-                label_visibility="collapsed", **callback,
-            )
-        with ticker_col:
-            st.text_input(
-                f"Ticker {index + 1}", value=row.get("ticker") or "", placeholder="Ticker",
-                key=f"{key}_ticker", label_visibility="collapsed", **callback,
-            )
-        with action_col:
-            st.selectbox(
-                f"Buy/Sell {index + 1}", ["BUY", "SELL"],
-                index=1 if row.get("action") == "SELL" else 0,
-                format_func=str.title, key=f"{key}_action", label_visibility="collapsed", **callback,
-            )
-        with amount_col:
-            st.number_input(
-                f"Amount ($) {index + 1}", min_value=0.0, max_value=1e12,
-                value=float(row.get("amount") or 0.0), step=1.0, format="%.2f",
-                icon=":material/attach_money:", key=f"{key}_amount",
-                label_visibility="collapsed", **callback,
-            )
+    with st.container(height=400 if row_count > 8 else "content"):
+        widths = [1.2, 1, 1, 1.1]
+        for column, label in zip(st.columns(widths, gap="small"), ("Date", "Ticker", "Buy/Sell", "Amount ($)")):
+            column.caption(label)
+        for index in range(row_count):
+            row = rows[index] if index < len(rows) else {}
+            key = f"{prefix}_{index}"
+            date_col, ticker_col, action_col, amount_col = st.columns(widths, gap="small")
+            callback = {"on_change": _capture_trade, "args": (name, index, key)}
+            with date_col:
+                st.date_input(
+                    f"Date {index + 1}", value=row.get("date"), min_value=EARLIEST,
+                    max_value=date.today(), format="YYYY-MM-DD", key=f"{key}_date",
+                    label_visibility="collapsed", **callback,
+                )
+            with ticker_col:
+                st.text_input(
+                    f"Ticker {index + 1}", value=row.get("ticker") or "", placeholder="Ticker",
+                    key=f"{key}_ticker", label_visibility="collapsed", **callback,
+                )
+            with action_col:
+                st.selectbox(
+                    f"Buy/Sell {index + 1}", ["BUY", "SELL"],
+                    index=1 if row.get("action") == "SELL" else 0,
+                    format_func=str.title, key=f"{key}_action", label_visibility="collapsed", **callback,
+                )
+            with amount_col:
+                st.number_input(
+                    f"Amount ($) {index + 1}", min_value=0.0, max_value=1e12,
+                    value=float(row.get("amount") or 0.0), step=1.0, format="%.2f",
+                    icon=":material/attach_money:", key=f"{key}_amount",
+                    label_visibility="collapsed", **callback,
+                )
 
 
 def render_purchase_history() -> None:
@@ -347,7 +335,7 @@ def render_purchase_history() -> None:
             "CSV template", SAMPLE_CSV, "portfolio_transactions_template.csv",
             mime="text/csv", width="content", key="historical_transaction_template",
         )
-        _render_saved_transaction_controls(saved_portfolios)
+    _render_saved_transaction_controls(saved_portfolios)
     warning = state.pop(SAVED_NS + "warning", None)
     if warning:
         st.warning(warning)
