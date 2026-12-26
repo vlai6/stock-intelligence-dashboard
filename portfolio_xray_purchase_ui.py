@@ -183,7 +183,6 @@ def _add_saved_portfolios() -> None:
     _replace_draft(merged, active=active)
     state["historical_recalculate"] = True
     state[SAVED_NS + "selection"] = []
-    state[FEEDBACK_KEY] = ("success", f"Added {len(additions)} saved portfolio(s) to the comparison.")
 
 
 def _remove_portfolio(name: str) -> None:
@@ -220,7 +219,7 @@ def _render_saved_transaction_controls(saved: dict[str, str] | None) -> None:
         st.caption("Restoring saved portfolios…")
         return
 
-    with st.expander("Compare saved portfolios", expanded=True):
+    with st.popover("Compare portfolios", width="content"):
         if not saved:
             st.caption("Save a transaction portfolio to add it to a future comparison.")
         else:
@@ -267,7 +266,7 @@ def _render_trade_editor(portfolios: dict[str, list[dict]]) -> None:
         st.caption("The ledger contains 500 rows. Clear a row to add another trade.")
         return
     prefix = f"{prefix}_{names.index(name)}"
-    with st.container(height=400 if row_count > 8 else "content"):
+    with st.container():
         widths = [1.2, 1, 1, 1.1]
         for column, label in zip(st.columns(widths, gap="small"), ("Date", "Ticker", "Buy/Sell", "Amount ($)")):
             column.caption(label)
@@ -327,22 +326,25 @@ def render_purchase_history() -> None:
                 help="Date,Ticker,Action,Amount. Optionally include Portfolio to compare up to five portfolios. "
                      "Files without Action are treated as buys.",
             )
+            st.download_button(
+                "CSV template", SAMPLE_CSV, "portfolio_transactions_template.csv",
+                mime="text/csv", width="content", key="historical_transaction_template",
+            )
         st.download_button(
             "Download CSV", csv_data, "portfolio_transactions.csv", mime="text/csv",
             width="content", disabled=not csv_data, key="historical_transaction_download",
         )
-        st.download_button(
-            "CSV template", SAMPLE_CSV, "portfolio_transactions_template.csv",
-            mime="text/csv", width="content", key="historical_transaction_template",
-        )
-    _render_saved_transaction_controls(saved_portfolios)
+        _render_saved_transaction_controls(saved_portfolios)
     warning = state.pop(SAVED_NS + "warning", None)
     if warning:
         st.warning(warning)
     feedback = state.pop(FEEDBACK_KEY, None)
     if feedback:
         status, message = feedback
-        getattr(st, status)(message)
+        if status in ("success", "info"):
+            st.caption(message)
+        else:
+            getattr(st, status)(message)
 
     _render_portfolio_chips(draft)
     with st.container(key="historical_transaction_editor", border=True, width=640):
@@ -368,19 +370,19 @@ def render_purchase_history() -> None:
                 )
         _render_trade_editor(draft)
         st.caption(
-            "Enter positive trade amounts. To keep dollar values private, apply one common scale "
-            "to all buys and sells in each portfolio."
+            "Use positive amounts. Apply one common scale per portfolio to keep dollar values private."
         )
     submitted = submitted or state.pop("historical_recalculate", False)
     if submitted and error:
         st.error(error)
     if not portfolios:
         return
-    st.caption(
-        "Trades use adjusted closing prices. Sale proceeds stay in cash, and buys use cash "
-        "before adding new contributions. Same-day trades run in row order. "
-        "Fees, taxes and withdrawals are excluded."
-    )
+    with st.expander("Calculation details"):
+        st.caption(
+            "Trades use adjusted closing prices. Sale proceeds stay in cash, and buys use cash "
+            "before adding new contributions. Same-day trades run in row order. "
+            "Fees, taxes and withdrawals are excluded."
+        )
     fingerprint = sha256(csv_data).hexdigest()
     if submitted:
         state.pop(RESULT_KEY, None)
