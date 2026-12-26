@@ -324,14 +324,16 @@ def _select_comparisons(signature, active_name):
         valid_selection = [name for name in (previous_selection or []) if name in names][:limit]
         if state.get(selection_key) != valid_selection:
             state[selection_key] = valid_selection
+        compare_button = st.empty()
         selected = st.multiselect(
             "Saved portfolios", names, key=selection_key, max_selections=limit,
             placeholder="Select up to two portfolios",
         )
-        clicked = st.button(
-            "Compare distributions", disabled=not selected,
-            key="portfolio_xray_compare_button",
-        )
+        with compare_button:
+            clicked = st.button(
+                "Compare distributions", disabled=not selected,
+                key="portfolio_xray_compare_button",
+            )
         if not selected:
             return []
         units = state.get(SAVED_NS + "units", {})
