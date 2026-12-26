@@ -124,7 +124,7 @@ def _render_trade_editor(portfolios: dict[str, list[dict]]) -> None:
             format_func=lambda idx: f"{idx * ROWS_PER_PAGE + 1}–{min(row_count, (idx + 1) * ROWS_PER_PAGE)}",
         )
     widths = [1.2, 1, 1, 1.1]
-    for column, label in zip(st.columns(widths, gap="small"), ("Date", "Ticker", "Buy/Sell", "Amount")):
+    for column, label in zip(st.columns(widths, gap="small"), ("Date", "Ticker", "Buy/Sell", "Amount ($)")):
         column.caption(label)
     start = page * ROWS_PER_PAGE
     for index in range(start, min(row_count, start + ROWS_PER_PAGE)):
@@ -151,9 +151,10 @@ def _render_trade_editor(portfolios: dict[str, list[dict]]) -> None:
             )
         with amount_col:
             st.number_input(
-                f"Amount {index + 1}", min_value=0.0, max_value=1e12,
-                value=float(row.get("amount") or 0.0), step=1.0, format="%.4f",
-                key=f"{key}_amount", label_visibility="collapsed", **callback,
+                f"Amount ($) {index + 1}", min_value=0.0, max_value=1e12,
+                value=float(row.get("amount") or 0.0), step=1.0, format="%.2f",
+                icon=":material/attach_money:", key=f"{key}_amount",
+                label_visibility="collapsed", **callback,
             )
 
 

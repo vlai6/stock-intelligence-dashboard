@@ -418,6 +418,7 @@ def _render_xray_editor() -> None:
                     f"{'Weight (%)' if is_pct else 'Amount ($)'} {index + 1}",
                     key=f"portfolio_xray_amount_{index}",
                     min_value=0.0, step=0.1 if is_pct else 100.0, format="%.2f",
+                    icon=None if is_pct else ":material/attach_money:",
                     label_visibility="collapsed",
                     on_change=_portfolio_input_changed,
                 )
