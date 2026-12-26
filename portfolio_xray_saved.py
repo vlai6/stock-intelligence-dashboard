@@ -112,16 +112,17 @@ def loaded_portfolio_chart_name() -> str | None:
     return name
 
 
-def _read_from_browser():
+def read_portfolio_storage(storage_key: str, widget_key: str):
+    """Read a browser-saved portfolio record through the existing component."""
     if streamlit_js_eval is None:
         return "unavailable"
     script = (
         "(function(){try{return JSON.stringify({ok:true,data:"
-        "window.localStorage.getItem(" + json.dumps(STORAGE_KEY) + ")});}"
+        "window.localStorage.getItem(" + json.dumps(storage_key) + ")});}"
         "catch(e){return JSON.stringify({ok:false});}})()"
     )
     value = streamlit_js_eval(
-        js_expressions=script, want_output=True, key="px_saved_read_browser_v1"
+        js_expressions=script, want_output=True, key=widget_key
     )
     if value is None:
         return None
@@ -134,11 +135,33 @@ def _read_from_browser():
     return "unavailable"
 
 
+def _read_from_browser():
+    return read_portfolio_storage(STORAGE_KEY, "px_saved_read_browser_v1")
+
+
 def _queue_write():
     previous = int(st.session_state.get(NS + "revision", 0))
     version = max(time.time_ns(), previous + 1)
     st.session_state[NS + "revision"] = version
     st.session_state[NS + "pending"] = version
+
+
+def write_portfolio_storage(storage_key: str, widget_key: str, record: dict):
+    """Write a revisioned portfolio record and return the browser acknowledgement."""
+    if streamlit_js_eval is None:
+        return "error"
+    data = json.dumps(record, separators=(",", ":"))
+    script = (
+        "(function(){try{const k=" + json.dumps(storage_key) + ";"
+        "const v=" + json.dumps(data) + ";"
+        "const incoming=JSON.parse(v);"
+        "const original=window.localStorage.getItem(k);"
+        "let old=0;try{old=Number(JSON.parse(original).version||0)||0}catch(e){}"
+        "if(Number(incoming.version)<old)return 'conflict';"
+        "window.localStorage.setItem(k,v);"
+        "return 'saved';}catch(e){return 'error';}})()"
+    )
+    return streamlit_js_eval(js_expressions=script, want_output=True, key=widget_key)
 
 
 def _write_to_browser():
@@ -148,25 +171,13 @@ def _write_to_browser():
     if streamlit_js_eval is None or st.session_state.get(NS + "storage_unavailable"):
         st.session_state.pop(NS + "pending", None)
         return
-    data = json.dumps({
+    result = write_portfolio_storage(STORAGE_KEY, f"px_saved_write_{version}", {
         "version": version,
         "selected": st.session_state.get(NS + "selected"),
         "portfolios": st.session_state[NS + "portfolios"],
         "units": st.session_state.get(NS + "units", {}),
-    }, separators=(",", ":"))
-    script = (
-        "(function(){try{const k=" + json.dumps(STORAGE_KEY) + ";"
-        "const v=" + json.dumps(data) + ";"
-        "const incoming=JSON.parse(v);"
-        "const original=window.localStorage.getItem(k);"
-        "let old=0;try{old=Number(JSON.parse(original).version||0)||0}catch(e){}"
-        "if(Number(incoming.version)>=old)window.localStorage.setItem(k,v);"
-        "return 'saved';}catch(e){return 'error';}})()"
-    )
-    result = streamlit_js_eval(
-        js_expressions=script, want_output=True, key=f"px_saved_write_{version}"
-    )
-    if result == "saved" and st.session_state.get(NS + "pending") == version:
+    })
+    if result in ("saved", "conflict") and st.session_state.get(NS + "pending") == version:
         st.session_state.pop(NS + "pending", None)
     elif result == "error":
         st.session_state[NS + "storage_unavailable"] = True

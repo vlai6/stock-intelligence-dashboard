@@ -10,15 +10,22 @@ import streamlit as st
 from dashboard_theme import style_blue_figure
 from portfolio_xray_history import adjusted_history, HistoricalCoverageError
 from portfolio_xray_purchase_history import (
-    EARLIEST, MAX_ROWS, dated_trade, export_transaction_csv, parse_purchase_csv,
-    simulate_purchase_history,
+    EARLIEST, MAX_PORTFOLIOS, MAX_ROWS, dated_trade, export_transaction_csv,
+    parse_purchase_csv, simulate_purchase_history,
+)
+from portfolio_xray_purchase_saved import (
+    NS as SAVED_NS, delete_transaction_portfolios, save_transaction_portfolio,
+    save_transaction_portfolios,
+    saved_transaction_portfolios,
 )
 
 
 RESULT_KEY = "portfolio_xray_purchase_csv_result"
 DRAFT_KEY = "historical_transaction_draft"
+ACTIVE_KEY = "historical_transaction_active_portfolio"
 GENERATION_KEY = "historical_transaction_generation"
 FEEDBACK_KEY = "historical_transaction_feedback"
+SELECTION_VERSION_KEY = "historical_transaction_selection_v2"
 ROWS_PER_PAGE = 12
 SAMPLE_CSV = (
     "Date,Ticker,Action,Amount\n"
@@ -37,26 +44,56 @@ def _upload_key() -> str:
     return f"historical_transaction_upload_{st.session_state.get(GENERATION_KEY, 0)}"
 
 
-def _replace_draft(portfolios: dict[str, list[dict]]) -> None:
+def _replace_draft(portfolios: dict[str, list[dict]], active: str | None = None) -> None:
     state = st.session_state
     state[DRAFT_KEY] = portfolios
+    state[ACTIVE_KEY] = active if active in portfolios else next(iter(portfolios))
     state[GENERATION_KEY] = state.get(GENERATION_KEY, 0) + 1
     state.pop(RESULT_KEY, None)
     state.pop(FEEDBACK_KEY, None)
 
 
 def _import_transactions() -> None:
-    upload = st.session_state.get(_upload_key())
+    state = st.session_state
+    upload = state.get(_upload_key())
     if upload is None:
+        return
+    if SAVED_NS + "portfolios" not in state:
+        state[FEEDBACK_KEY] = ("info", "Wait for saved portfolios to finish loading, then import again.")
         return
     try:
         portfolios = parse_purchase_csv(upload.getvalue())
+        if list(portfolios) == ["Uploaded Portfolio"]:
+            name = str(getattr(upload, "name", "")).rsplit("/", 1)[-1].rsplit(".", 1)[0].strip()[:40]
+            portfolios = {name or "Imported portfolio": next(iter(portfolios.values()))}
+        save_transaction_portfolios(portfolios)
     except ValueError as exc:
-        st.session_state[FEEDBACK_KEY] = ("error", str(exc))
+        state[FEEDBACK_KEY] = ("error", str(exc))
         return
-    _replace_draft(portfolios)
-    count = sum(map(len, portfolios.values()))
-    st.session_state[FEEDBACK_KEY] = ("success", f"Imported {count} transactions.")
+    name = next(iter(portfolios))
+    _replace_draft({name: portfolios[name]})
+    state[SELECTION_VERSION_KEY] = True
+    state[FEEDBACK_KEY] = (
+        "success", f"Saved {len(portfolios)} portfolio(s). Showing {name}. "
+        "Use Saved portfolios to add comparisons."
+    )
+
+
+def _initialize_portfolio_selection(saved) -> None:
+    """Save legacy multi-portfolio drafts and display only their first portfolio."""
+    state = st.session_state
+    if saved is None or state.get(SELECTION_VERSION_KEY):
+        return
+    draft = state[DRAFT_KEY]
+    try:
+        valid = _validated_draft(draft)
+        if valid:
+            save_transaction_portfolios(valid)
+            name = next(iter(valid))
+            _replace_draft({name: valid[name]})
+    except ValueError as exc:
+        state[FEEDBACK_KEY] = ("error", str(exc))
+    state[SELECTION_VERSION_KEY] = True
 
 
 def _clear_transactions() -> None:
@@ -98,14 +135,133 @@ def _validated_draft(portfolios: dict[str, list[dict]]) -> dict[str, list[dict]]
     return validated
 
 
+def _active_portfolio(portfolios: dict[str, list[dict]]) -> str:
+    active = st.session_state.get(ACTIVE_KEY)
+    return active if active in portfolios else next(iter(portfolios))
+
+
+def _save_active_portfolio() -> None:
+    state = st.session_state
+    draft = state[DRAFT_KEY]
+    active = _active_portfolio(draft)
+    name = str(state.get(SAVED_NS + "name_input") or "").strip()
+    try:
+        if name != active and name in draft:
+            raise ValueError("That name is already in this comparison. Edit that portfolio to save it.")
+        trades = _validated_draft({active: draft[active]}).get(active, [])
+        save_transaction_portfolio(name, trades)
+    except ValueError as exc:
+        state[FEEDBACK_KEY] = ("error", str(exc))
+        return
+    if name != active:
+        renamed = {name if key == active else key: rows for key, rows in draft.items()}
+        _replace_draft(renamed, active=name)
+    state[FEEDBACK_KEY] = ("success", f"Saved {name}.")
+
+
+def _add_saved_portfolios() -> None:
+    state = st.session_state
+    saved = state.get(SAVED_NS + "portfolios", {})
+    draft = state[DRAFT_KEY]
+    active = _active_portfolio(draft)
+    populated = {name: rows for name, rows in draft.items() if any(map(_has_trade_input, rows))}
+    names = [name for name in state.get(SAVED_NS + "selection", []) if name in saved and name not in populated]
+    if not names:
+        state[FEEDBACK_KEY] = ("info", "The selected portfolios are already in this comparison.")
+        return
+    if len(populated) + len(names) > MAX_PORTFOLIOS:
+        state[FEEDBACK_KEY] = ("error", f"Compare up to {MAX_PORTFOLIOS} portfolios at a time.")
+        return
+    try:
+        additions = {name: parse_purchase_csv(saved[name].encode("utf-8"))[name] for name in names}
+    except (KeyError, ValueError):
+        state[FEEDBACK_KEY] = ("error", "A saved portfolio could not be read.")
+        return
+    merged = {**populated, **additions}
+    if sum(_has_trade_input(row) for rows in merged.values() for row in rows) > MAX_ROWS:
+        state[FEEDBACK_KEY] = ("error", f"Compare up to {MAX_ROWS} transactions at a time.")
+        return
+    recalculate = RESULT_KEY in state
+    _replace_draft(merged, active=active)
+    state["historical_recalculate"] = recalculate
+    state[SAVED_NS + "selection"] = []
+    state[FEEDBACK_KEY] = ("success", f"Added {len(additions)} saved portfolio(s) to the comparison.")
+
+
+def _remove_portfolio(name: str) -> None:
+    state = st.session_state
+    draft = state[DRAFT_KEY]
+    remaining = {key: rows for key, rows in draft.items() if key != name}
+    recalculate = RESULT_KEY in state
+    _replace_draft(remaining or {"Portfolio": []}, active=_active_portfolio(draft))
+    state["historical_recalculate"] = recalculate
+
+
+def _render_portfolio_chips(draft: dict[str, list[dict]]) -> None:
+    with st.container(horizontal=True, gap="small"):
+        for name in draft:
+            if any(map(_has_trade_input, draft[name])):
+                st.button(
+                    f"{name} ×", key=f"historical_remove_{name}",
+                    on_click=_remove_portfolio, args=(name,), width="content",
+                    help=f"Remove {name} from this comparison",
+                )
+
+
+def _delete_saved_portfolios() -> None:
+    state = st.session_state
+    if state.get(SAVED_NS + "confirm_delete"):
+        delete_transaction_portfolios(state.get(SAVED_NS + "selection", []))
+        state[SAVED_NS + "selection"] = []
+        state[SAVED_NS + "confirm_delete"] = False
+        state[FEEDBACK_KEY] = ("success", "Deleted the selected saved copies.")
+
+
+def _render_saved_transaction_controls(saved: dict[str, str] | None) -> None:
+    if saved is None:
+        st.caption("Restoring saved portfolios…")
+        return
+
+    with st.popover("Saved portfolios", width="content"):
+        if not saved:
+            st.caption("Save a transaction portfolio to add it to a future comparison.")
+        else:
+            selected = st.multiselect(
+                "Saved portfolios", list(saved), key=SAVED_NS + "selection",
+                max_selections=MAX_PORTFOLIOS,
+            )
+            st.button(
+                "Add to comparison", on_click=_add_saved_portfolios, disabled=not selected,
+                key=SAVED_NS + "add", type="primary",
+            )
+            with st.expander("Delete saved copies"):
+                approved = st.checkbox("Confirm deletion", key=SAVED_NS + "confirm_delete")
+                st.button(
+                    "Delete selected copies", on_click=_delete_saved_portfolios,
+                    disabled=not (selected and approved), key=SAVED_NS + "delete",
+                )
+        if st.session_state.get(SAVED_NS + "unavailable"):
+            st.caption("Browser storage is unavailable. Portfolios are saved for this session.")
+        elif st.session_state.get(SAVED_NS + "pending") is not None:
+            st.caption("Saving to this browser…")
+        elif st.session_state.get(SAVED_NS + "conflict"):
+            st.caption("Changes made after a save conflict are available in this session.")
+        else:
+            st.caption("Saved on this browser and device.")
+
+
 def _render_trade_editor(portfolios: dict[str, list[dict]]) -> None:
     state = st.session_state
     generation = state.get(GENERATION_KEY, 0)
     prefix = f"historical_transaction_{generation}"
     names = list(portfolios)
-    name = names[0]
+    name = _active_portfolio(portfolios)
     if len(names) > 1:
-        name = st.selectbox("Portfolio to edit", names, key=f"{prefix}_portfolio", width=260)
+        name = st.selectbox(
+            "Portfolio to edit", names, index=names.index(name),
+            key=f"{prefix}_portfolio", width=260,
+        )
+    state[ACTIVE_KEY] = name
     rows = portfolios[name]
     total_rows = sum(_has_trade_input(row) for group in portfolios.values() for row in group)
     row_count = len(rows) + (total_rows < MAX_ROWS)
@@ -162,6 +318,12 @@ def render_purchase_history() -> None:
     """Edit or import trades and compare historical returns against SPY."""
     state = st.session_state
     draft = state.setdefault(DRAFT_KEY, {"Portfolio": []})
+    initialized = state.get(SELECTION_VERSION_KEY, False)
+    saved_portfolios = saved_transaction_portfolios()
+    _initialize_portfolio_selection(saved_portfolios)
+    draft = state[DRAFT_KEY]
+    if not initialized and state.get(SAVED_NS + "pending") is not None:
+        saved_portfolios = saved_transaction_portfolios()
     error = None
     try:
         portfolios = _validated_draft(draft)
@@ -173,6 +335,7 @@ def render_purchase_history() -> None:
         with st.popover("Import CSV", width="content"):
             st.file_uploader(
                 "Transaction CSV", type=["csv"], key=_upload_key(), on_change=_import_transactions,
+                disabled=saved_portfolios is None,
                 help="Date,Ticker,Action,Amount. Optionally include Portfolio to compare up to five portfolios. "
                      "Files without Action are treated as buys.",
             )
@@ -184,11 +347,16 @@ def render_purchase_history() -> None:
             "CSV template", SAMPLE_CSV, "portfolio_transactions_template.csv",
             mime="text/csv", width="content", key="historical_transaction_template",
         )
+        _render_saved_transaction_controls(saved_portfolios)
+    warning = state.pop(SAVED_NS + "warning", None)
+    if warning:
+        st.warning(warning)
     feedback = state.pop(FEEDBACK_KEY, None)
     if feedback:
         status, message = feedback
         getattr(st, status)(message)
 
+    _render_portfolio_chips(draft)
     with st.container(key="historical_transaction_editor", border=True, width=640):
         with st.container(horizontal=True, gap="small"):
             submitted = st.button(
@@ -199,11 +367,23 @@ def render_purchase_history() -> None:
                 "Clear All", width="content", key="historical_transaction_clear",
                 on_click=_clear_transactions,
             )
+            with st.popover("Save portfolio as", width="content", disabled=saved_portfolios is None):
+                name = st.text_input(
+                    "Portfolio name", value=_active_portfolio(draft),
+                    key=SAVED_NS + "name_input", max_chars=40,
+                )
+                if saved_portfolios is not None and name.strip() in saved_portfolios:
+                    st.caption("Saving this name updates its saved transaction history.")
+                st.button(
+                    "Save portfolio", key=SAVED_NS + "save", on_click=_save_active_portfolio,
+                    disabled=not name.strip() or saved_portfolios is None, type="primary",
+                )
         _render_trade_editor(draft)
         st.caption(
             "Enter positive trade amounts. To keep dollar values private, apply one common scale "
             "to all buys and sells in each portfolio."
         )
+    submitted = submitted or state.pop("historical_recalculate", False)
     if submitted and error:
         st.error(error)
     if not portfolios:
@@ -244,13 +424,14 @@ def render_purchase_history() -> None:
         result["summary"], hide_index=True, use_container_width=True,
         column_config={
             "Common-period return %": st.column_config.NumberColumn(format="%+.2f%%"),
-            "SPY return %": st.column_config.NumberColumn(format="%+.2f%%"),
+            "SPY return %": st.column_config.NumberColumn("S&P 500 return %", format="%+.2f%%"),
             "Excess return (pp)": st.column_config.NumberColumn(format="%+.2f"),
-            "Invested (units)": st.column_config.NumberColumn("Contributed ($)", format="%.2f"),
+            "Invested (units)": st.column_config.NumberColumn("Cost Basis ($)", format="%.2f",
+                help="Total external funding added to the modeled portfolio, including amounts funding sold positions."),
             "Ending value (units)": st.column_config.NumberColumn("Ending value ($)", format="%.2f"),
             "Ending cash (units)": st.column_config.NumberColumn("Ending cash ($)", format="%.2f"),
             "Profit (units)": st.column_config.NumberColumn("Profit ($)", format="%+.2f"),
-            "SPY profit (units)": st.column_config.NumberColumn("SPY profit ($)", format="%+.2f"),
+            "SPY profit (units)": st.column_config.NumberColumn("S&P 500 profit ($)", format="%+.2f"),
         },
     )
     chart = go.Figure()
@@ -263,7 +444,7 @@ def render_purchase_history() -> None:
         ))
     chart.add_trace(go.Scatter(
         x=result["chart"]["Date"], y=result["chart"]["SPY"],
-        mode="lines", name="SPY (same dates, dividends adjusted)",
+        mode="lines", name="S&P 500",
         line=dict(color="#F3BD57", width=2, dash="dash"),
     ))
     chart.update_layout(
