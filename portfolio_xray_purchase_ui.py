@@ -246,11 +246,11 @@ def render_purchase_history() -> None:
             "Common-period return %": st.column_config.NumberColumn(format="%+.2f%%"),
             "SPY return %": st.column_config.NumberColumn(format="%+.2f%%"),
             "Excess return (pp)": st.column_config.NumberColumn(format="%+.2f"),
-            "Invested (units)": st.column_config.NumberColumn("Contributed (units)", format="%.2f"),
-            "Ending value (units)": st.column_config.NumberColumn(format="%.2f"),
-            "Ending cash (units)": st.column_config.NumberColumn(format="%.2f"),
-            "Profit (units)": st.column_config.NumberColumn(format="%+.2f"),
-            "SPY profit (units)": st.column_config.NumberColumn(format="%+.2f"),
+            "Invested (units)": st.column_config.NumberColumn("Contributed ($)", format="%.2f"),
+            "Ending value (units)": st.column_config.NumberColumn("Ending value ($)", format="%.2f"),
+            "Ending cash (units)": st.column_config.NumberColumn("Ending cash ($)", format="%.2f"),
+            "Profit (units)": st.column_config.NumberColumn("Profit ($)", format="%+.2f"),
+            "SPY profit (units)": st.column_config.NumberColumn("SPY profit ($)", format="%+.2f"),
         },
     )
     chart = go.Figure()
