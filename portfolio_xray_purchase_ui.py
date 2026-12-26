@@ -456,7 +456,7 @@ def render_purchase_history() -> None:
         chart.add_trace(go.Scatter(
             x=result["chart"]["Date"], y=result["chart"]["SPY"],
             mode="lines", name="S&P 500",
-            line=dict(color="#F3BD57", width=2, dash="dash"),
+            line=dict(color="#F3BD57", width=2),
         ))
     chart.update_layout(
         height=390,
