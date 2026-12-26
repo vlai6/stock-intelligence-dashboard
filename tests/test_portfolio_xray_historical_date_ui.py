@@ -83,6 +83,8 @@ else:
 
 # Price-return dates are an independent calculation.
 assert 'key="portfolio_xray_history_start"' in history_ui
-assert '["Single Portfolio", "Compare Multiple Portfolios"]' in history_ui
+assert '"Return calculation method"' not in history_ui
+assert '"Analysis mode"' not in history_ui
+assert 'max_selections=5' in history_ui
 assert 'f"{URL_ROOT}/history/{symbol.lower()}/{as_of.isoformat()}.json"' in holder
 print("PASS: allocation-only X-Ray and separate historical performance controls")

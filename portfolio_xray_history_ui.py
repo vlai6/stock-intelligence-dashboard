@@ -35,8 +35,8 @@ def _comparison_snapshot(names: list[str]) -> tuple:
     units = st.session_state.get(SAVED_NS + "units", {})
     if not isinstance(saved, dict) or len(names) != len(set(names)):
         raise ValueError("Select distinct saved portfolios.")
-    if not 2 <= len(names) <= 5:
-        raise ValueError("Select 2–5 saved portfolios to compare.")
+    if not 1 <= len(names) <= 5:
+        raise ValueError("Select 1–5 saved portfolios.")
     return tuple(
         (
             name,
@@ -165,7 +165,7 @@ def _render_multiple_history(data: dict) -> None:
     chart.add_trace(go.Scatter(
         x=data["chart"]["Date"], y=data["chart"]["SPY"],
         name="SPY (dividends adjusted)", mode="lines",
-        line=dict(width=2.1, color="#F3BD57", dash="dash"),
+        line=dict(width=2.1, color="#F3BD57"),
     ))
     chart.update_layout(
         height=390,
@@ -192,184 +192,76 @@ def render_historical_returns(
     analyzed_signature: tuple | None,
     analyzed_inputs_valid: bool,
 ) -> None:
-    """Compare a single loaded X-Ray or 2–5 saved portfolios, on demand."""
+    """Simulate one or more selected allocations through the same return workflow."""
     st.markdown("#### HISTORICAL PORTFOLIO RETURNS")
-    source_key = "portfolio_xray_historical_source"
-    if st.session_state.get(source_key) == "Purchase History CSV":
-        st.session_state[source_key] = "Transaction History"
-    source = st.selectbox(
-        "Return calculation method",
-        ["Transaction History", "Allocation Simulation"],
-        key=source_key, width=280,
-        help="Transaction History uses dated buys and sells. "
-             "Allocation Simulation models a hypothetical fixed starting allocation.",
-    )
-    if source == "Transaction History":
-        from portfolio_xray_purchase_ui import render_purchase_history
-        render_purchase_history()
-        return
-    st.caption(
-        "Hypothetical buy-and-hold of the entered allocation, without rebalancing. "
-        "Adjusted ETF/stock prices include dividends and splits; returns are "
-        "before taxes and fees. The start date controls the performance window."
-    )
-    names = _sync_history_portfolio_selection()
-
-    # Additional portfolio selectors appear only in comparison mode.
-    mode = st.selectbox(
-        "Analysis mode",
-        ["Single Portfolio", "Compare Multiple Portfolios"],
-        key=HISTORY_MODE_KEY, width=280,
-        label_visibility="collapsed",
-        on_change=_reset_historical_results,
-    )
-
-    is_compare = mode == "Compare Multiple Portfolios"
+    st.caption("Starting allocations held without rebalancing, using dividend-adjusted prices.")
+    state = st.session_state
+    saved = state.get(SAVED_NS + "portfolios", {})
+    names = list(saved)
+    active = loaded_portfolio_chart_name()
+    current_label = "Current portfolio"
+    while current_label in names:
+        current_label += " (unsaved)"
+    include_current = bool(analyzed_inputs_valid and analyzed_signature and active not in names)
+    options = names + ([current_label] if include_current else [])
+    previous = state.get(HISTORY_MULTI_KEY)
+    if not isinstance(previous, list):
+        previous = [active] if active in names else ([current_label] if include_current else names[:1])
+    state[HISTORY_MULTI_KEY] = [name for name in previous if name in options][:5]
     today = date.today()
-    latest = today - timedelta(days=1)
-    default_start = max(date(2000, 1, 1), today - timedelta(days=365))
     with st.container(width=640):
-        selector_col, date_col, run_col = st.columns(
-            [2.1, 1.65, 1.9], gap="small", vertical_alignment="bottom"
-        )
-        selected: list[str] = []
-        with selector_col:
-            if is_compare:
-                # Preserve user choices across reruns, but discard deleted names.
-                state = st.session_state
-                current = state.get(HISTORY_MULTI_KEY)
-                if not isinstance(current, list):
-                    current = []
-                    active = loaded_portfolio_chart_name()
-                    if active in names:
-                        current = [active]
-                state[HISTORY_MULTI_KEY] = [
-                    name for name in current if name in names
-                ][:5]
-                st.multiselect(
-                    "Portfolios to compare", options=names,
-                    key=HISTORY_MULTI_KEY, max_selections=5,
-                    placeholder="Select 2–5 saved portfolios",
-                    on_change=_reset_historical_results,
-                )
-                selected = list(st.session_state.get(HISTORY_MULTI_KEY, []))
-            else:
-                st.selectbox(
-                    "Portfolio", options=names, index=None,
-                    placeholder=("Current / unsaved" if names else "No saved portfolios"),
-                    disabled=not names, key=HISTORY_PORTFOLIO_KEY,
-                    on_change=_change_history_portfolio,
-                    help="Choosing a saved portfolio also loads it into the main Portfolio X-Ray.",
-                )
+        portfolio_col, date_col = st.columns([2, 1], gap="small")
+        with portfolio_col:
+            selected = st.multiselect(
+                "Portfolios", options, key=HISTORY_MULTI_KEY, max_selections=5,
+                placeholder="Select up to five portfolios",
+                on_change=_reset_historical_results,
+            )
         with date_col:
             start = st.date_input(
-                "Start date", value=default_start, min_value=date(2000, 1, 1),
-                max_value=latest, key="portfolio_xray_history_start",
+                "Start date", value=max(date(2000, 1, 1), today - timedelta(days=365)),
+                min_value=date(2000, 1, 1), max_value=today - timedelta(days=1),
+                key="portfolio_xray_history_start",
             )
-        with run_col:
-            clicked = st.button(
-                "Calculate returns", type="primary",
-                disabled=is_compare and len(selected) < 2,
-                key="portfolio_xray_calculate_history", width="content",
-            )
-
-    if is_compare:
-        if len(selected) < 2:
-            st.caption("Select at least two saved portfolios to enable comparison.")
-            return
-        try:
-            snapshot = _comparison_snapshot(selected)
-            portfolios = {
-                name: [{"ticker": h[0], "amount": float(h[1])} for h in holdings]
-                for name, _unit, holdings in snapshot
-            }
-            signature = ("compare", snapshot, start)
-        except (KeyError, TypeError, ValueError) as exc:
-            st.warning(f"Unable to compare selected portfolios: {exc}")
-            return
-        if clicked:
-            st.session_state.pop(HISTORY_RESULT_KEY, None)
-            try:
-                symbols = {"SPY"}
-                for name, positions in portfolios.items():
-                    weights = portfolio_weights(positions)
-                    unsupported = unsupported_assets(weights)
-                    if unsupported:
-                        missing_pct = sum(unsupported.values()) * 100
-                        raise HistoricalCoverageError(
-                            f"{name}: direct Treasury/CUSIP holdings "
-                            f"({', '.join(sorted(unsupported))}) represent "
-                            f"{missing_pct:.2f}% of this portfolio. Reliable "
-                            "historical bond values and coupons are unavailable."
-                        )
-                    symbols.update(weights.keys())
-                symbols.discard("Cash & Cash Inv")
-                with st.spinner("Loading historical prices for selected portfolios…"):
-                    prices = _history_prices(
-                        tuple(sorted(symbols)), start, today + timedelta(days=1)
-                    )
-                    result = simulate_multiple_returns(
-                        portfolios, start, today, prices
-                    )
-                st.session_state[HISTORY_RESULT_KEY] = (signature, result)
-            except (HistoricalCoverageError, ValueError) as exc:
-                st.warning(str(exc))
-            except Exception:
-                st.warning(
-                    "Historical prices could not be retrieved for all selected "
-                    "portfolios. Please retry; no incomplete comparison is shown."
-                )
-    else:
-        if not analyzed_inputs_valid or not analyzed_signature:
-            st.info("Analyze your current Portfolio X-Ray holdings to enable historical returns.")
-            return
-        try:
-            _unit, holdings = analyzed_signature
-            positions = [
-                {"ticker": h[0], "amount": float(h[1])} for h in holdings
-            ]
-            weights = portfolio_weights(positions)
-        except (TypeError, ValueError):
-            st.warning("Re-analyze your portfolio to refresh the historical return inputs.")
-            return
-
-        unsupported = unsupported_assets(weights)
-        if unsupported:
-            amount = sum(unsupported.values()) * 100
-            st.warning(
-                "Complete portfolio returns cannot be calculated: "
-                f"direct Treasury/CUSIP positions ({', '.join(unsupported)}) "
-                f"represent {amount:.2f}% of the allocation. Reliable "
-                "historical bond prices and cash flows are unavailable."
-            )
-        signature = ("single", analyzed_signature, start)
-        if clicked:
-            st.session_state.pop(HISTORY_RESULT_KEY, None)
-            if not unsupported:
-                symbols = tuple(sorted(
-                    (set(weights) - {"Cash & Cash Inv"}) | {"SPY"}
-                ))
-                try:
-                    with st.spinner("Retrieving dividend-adjusted historical prices…"):
-                        prices = _history_prices(
-                            symbols, start, today + timedelta(days=1)
-                        )
-                        result = simulate_returns(
-                            positions, start, today, prices
-                        )
-                    st.session_state[HISTORY_RESULT_KEY] = (signature, result)
-                except (HistoricalCoverageError, ValueError) as exc:
-                    st.warning(str(exc))
-                except Exception:
-                    st.warning(
-                        "Historical price data could not be retrieved right now. "
-                        "Please retry; no estimate was substituted."
-                    )
-
-    saved_result = st.session_state.get(HISTORY_RESULT_KEY)
-    if not saved_result or saved_result[0] != signature:
+        clicked = st.button(
+            "Calculate returns", type="primary", disabled=not selected,
+            key="portfolio_xray_calculate_history", width="content",
+        )
+    if not selected:
+        st.caption("Select a saved allocation or analyze your current Portfolio X-Ray holdings.")
         return
-    if is_compare:
-        _render_multiple_history(saved_result[1])
-    elif not unsupported:
-        _render_single_history(saved_result[1])
+    try:
+        snapshot = []
+        for name in selected:
+            if name == current_label and include_current:
+                unit, holdings = analyzed_signature
+                snapshot.append((name, unit, holdings))
+            else:
+                snapshot.extend(_comparison_snapshot([name]))
+        snapshot = tuple(snapshot)
+        portfolios = {
+            name: [{"ticker": row[0], "amount": float(row[1])} for row in holdings]
+            for name, unit, holdings in snapshot
+        }
+        signature = ("allocation", snapshot, start)
+    except (KeyError, ValueError, TypeError) as exc:
+        st.warning(f"Unable to load selected allocations: {exc}")
+        return
+    if clicked:
+        state.pop(HISTORY_RESULT_KEY, None)
+        try:
+            symbols = {"SPY"}
+            for positions in portfolios.values():
+                symbols.update(portfolio_weights(positions))
+            symbols.discard("Cash & Cash Inv")
+            with st.spinner("Loading historical prices…"):
+                prices = _history_prices(tuple(sorted(symbols)), start, today + timedelta(days=1))
+                result = simulate_multiple_returns(portfolios, start, today, prices)
+            state[HISTORY_RESULT_KEY] = (signature, result)
+        except (HistoricalCoverageError, ValueError) as exc:
+            st.warning(str(exc))
+        except Exception:
+            st.warning("Historical prices could not be retrieved. Please retry.")
+    result = state.get(HISTORY_RESULT_KEY)
+    if result and result[0] == signature:
+        _render_multiple_history(result[1])

@@ -196,13 +196,13 @@ def simulate_multiple_returns(
     through: date,
     prices: pd.DataFrame,
 ) -> dict:
-    """Compare 2–5 allocations on exactly the SAME observed trading sessions.
+    """Compare 1–5 allocations on exactly the SAME observed trading sessions.
 
     No portfolio is excluded, renormalized over missing securities, or moved
     to an easier start date. Each remains a separate buy-and-hold simulation.
     """
-    if not 2 <= len(portfolios) <= 5:
-        raise ValueError("Choose between 2 and 5 saved portfolios to compare.")
+    if not 1 <= len(portfolios) <= 5:
+        raise ValueError("Choose between 1 and 5 portfolios.")
     all_symbols = {"SPY"}
     for name, positions in portfolios.items():
         weights = portfolio_weights(positions)

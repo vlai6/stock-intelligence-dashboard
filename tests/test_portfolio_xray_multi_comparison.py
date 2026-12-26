@@ -67,7 +67,7 @@ assert abs(collision["chart"]["SPY"].iloc[-1] - 110) < 1e-8
 assert [x["name"] for x in collision["series"]] == ["SPY", "Date"]
 
 for bad in [
-    {"One": portfolios["Core"]},
+    {},
     {str(n): portfolios["Core"] for n in range(6)},
 ]:
     try:
@@ -75,7 +75,7 @@ for bad in [
     except ValueError:
         pass
     else:
-        raise AssertionError("Comparison must require 2–5 portfolios.")
+        raise AssertionError("Comparison must require 1–5 portfolios.")
 
 # Never silently discard CUSIPs, missing/new stocks, or nonmatching dates.
 for comparison, dataset, message in [
@@ -134,7 +134,7 @@ with patch("portfolio_xray_history_ui.st.session_state", state):
     assert HISTORY_RESULT_KEY not in state
     state[NS + "portfolios"]["Growth"][0]["amount"] = 70
     assert _comparison_snapshot(["Core", "Growth"]) != snapshot
-    for invalid in (["Core"], ["Core", "Core"], ["Missing", "Core"]):
+    for invalid in ([], ["Core", "Core"], ["Missing", "Core"]):
         try:
             _comparison_snapshot(invalid)
         except (ValueError, KeyError):
@@ -143,3 +143,7 @@ with patch("portfolio_xray_history_ui.st.session_state", state):
             raise AssertionError(f"Invalid multi-selection was accepted: {invalid}")
 
 print("PASS: same-day multiple returns, SPY benchmark, CUSIP/missing-data safeguards and UI snapshot")
+
+single = simulate_multiple_returns({"Core": portfolios["Core"]}, start, end, prices)
+assert len(single["summary"]) == 1
+assert abs(single["summary"].iloc[0]["Portfolio return %"] - 10) < 1e-8
