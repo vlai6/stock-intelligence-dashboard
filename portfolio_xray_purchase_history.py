@@ -1,13 +1,9 @@
-"""Purchase-dated, cash-flow-adjusted historical portfolio performance.
-
-CSV Amount is a positive relative contribution unit (or USD when explicitly intended), NEVER a current weight.
-This buy-only approximation assumes fractional shares and dividend reinvestment.
-It deliberately rejects unmodelled sales, cash, CUSIPs and absent price history.
-"""
+"""Cash-flow-adjusted returns from a dated ledger of stock and ETF trades."""
 from __future__ import annotations
 
 import csv
 from datetime import date, timedelta
+from decimal import Decimal
 import io
 import math
 import re
@@ -24,84 +20,94 @@ MAX_PORTFOLIOS = 5
 EARLIEST = date(2000, 1, 1)
 
 
-def parse_purchase_csv(payload: bytes) -> dict[str, list[dict]]:
-    """Parse Date,Ticker,Amount or Portfolio,Date,Ticker,Amount.
+def dated_trade(trade_date, ticker, action, amount) -> dict:
+    """Validate a trade from the CSV importer or the editable ledger."""
+    if not isinstance(trade_date, date):
+        try:
+            trade_date = date.fromisoformat(trade_date)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Date must be YYYY-MM-DD.") from exc
+    if not EARLIEST <= trade_date <= date.today():
+        raise ValueError(f"Date must be between {EARLIEST} and today.")
+    try:
+        ticker = ticker_of(ticker)
+    except ValueError as exc:
+        raise ValueError("Enter a valid ticker.") from exc
+    if ticker == "Cash & Cash Inv" or re.fullmatch(r"[0-9][A-Z0-9]{8}", ticker):
+        raise ValueError(f"{ticker} is not a supported traded stock or ETF.")
+    action = str(action).strip().upper()
+    if action not in {"BUY", "SELL"}:
+        raise ValueError("Action must be BUY or SELL.")
+    if isinstance(amount, str):
+        amount = amount.replace("$", "").replace(",", "")
+        if not re.fullmatch(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", amount):
+            raise ValueError("Amount must be a positive trade amount.")
+    try:
+        amount = float(amount)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Amount must be a positive trade amount.") from exc
+    if not math.isfinite(amount) or not 0 < amount <= 1e12:
+        raise ValueError("Amount must be positive and at most one trillion.")
+    return {"date": trade_date, "ticker": ticker, "amount": amount, "action": action}
 
-    Amounts are positive purchase contributions in arbitrary *consistent* units.
-    Divide actual purchase dollars by one private constant per portfolio before
-    upload; percentage performance stays unchanged. Never upload balances.
-    """
+
+def parse_purchase_csv(payload: bytes) -> dict[str, list[dict]]:
+    """Read dated trades. Legacy files without an action column contain buys."""
     if not isinstance(payload, bytes) or not payload:
-        raise ValueError("Upload a nonempty purchase-history CSV.")
+        raise ValueError("Upload a nonempty transaction CSV.")
     if len(payload) > MAX_BYTES:
-        raise ValueError("Purchase CSV exceeds the 256 KB limit.")
+        raise ValueError("Transaction CSV exceeds the 256 KB limit.")
     try:
         raw = payload.decode("utf-8-sig")
         reader = csv.DictReader(io.StringIO(raw, newline=""), strict=True)
-        if reader.fieldnames is None:
-            raise ValueError("CSV must have Date,Ticker,Amount columns.")
-        headers = [h.strip() for h in reader.fieldnames]
-        keys = [h.lower() for h in headers]
-        if len(keys) != len(set(keys)) or set(keys) not in (
-            {"date", "ticker", "amount"},
-            {"portfolio", "date", "ticker", "amount"},
-        ):
-            raise ValueError(
-                "Use Date,Ticker,Amount (one portfolio), or "
-                "Portfolio,Date,Ticker,Amount (up to five portfolios)."
-            )
+        columns = [h.strip().lower().replace("buy/sell", "action") for h in (reader.fieldnames or [])]
+        required = {"date", "ticker", "amount"}
+        if (not required <= set(columns) or len(columns) != len(set(columns))
+                or set(columns) - required - {"portfolio", "action"}):
+            raise ValueError("Use Date,Ticker,Action,Amount, with an optional Portfolio column.")
+        reader.fieldnames = columns
         groups: dict[str, list[dict]] = {}
-        for row_number, raw_row in enumerate(reader, 2):
+        for row_number, row in enumerate(reader, 2):
             if row_number > MAX_ROWS + 1:
-                raise ValueError("CSV exceeds 500 purchase records.")
-            if None in raw_row:
+                raise ValueError("CSV exceeds 500 transaction records.")
+            if None in row:
                 raise ValueError(f"Row {row_number}: unexpected extra columns.")
-            if not raw_row or all(not (v or "").strip() for v in raw_row.values()):
+            if not any((value or "").strip() for value in row.values()):
                 continue
-            row = {key.lower().strip(): (value or "").strip()
-                   for key, value in raw_row.items()}
-            name = row.get("portfolio", "Uploaded Portfolio").strip()
+            if any(value is None for value in row.values()):
+                raise ValueError(f"Row {row_number}: missing columns.")
+            row = {column: value.strip() for column, value in row.items()}
+            name = row.get("portfolio", "Uploaded Portfolio")
             if not name or len(name) > 40:
                 raise ValueError(f"Row {row_number}: invalid portfolio name.")
             try:
-                bought = date.fromisoformat(row["date"])
+                trade = dated_trade(row["date"], row["ticker"], row.get("action", "BUY"), row["amount"])
             except ValueError as exc:
-                raise ValueError(
-                    f"Row {row_number}: Date must be YYYY-MM-DD."
-                ) from exc
-            if bought < EARLIEST or bought > date.today():
-                raise ValueError(
-                    f"Row {row_number}: purchase date must be between "
-                    f"{EARLIEST} and today."
-                )
-            try:
-                ticker = ticker_of(row["ticker"])
-            except ValueError as exc:
-                raise ValueError(f"Row {row_number}: invalid ticker.") from exc
-            if ticker == "Cash & Cash Inv" or re.fullmatch(r"[0-9][A-Z0-9]{8}", ticker):
-                raise ValueError(
-                    f"Row {row_number}: {ticker} is not a supported traded "
-                    "stock/ETF. Bond coupons and cash cannot be approximated."
-                )
-            amt = row["amount"].replace("$", "").replace(",", "")
-            if not re.fullmatch(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", amt):
-                raise ValueError(
-                    f"Row {row_number}: Amount must be a positive purchase unit, "
-                    "not a percentage, a negative sale or a current holding weight."
-                )
-            amount = float(amt)
-            if not math.isfinite(amount) or amount <= 0 or amount > 1e12:
-                raise ValueError(f"Row {row_number}: invalid purchase amount.")
-            groups.setdefault(name, []).append({
-                "date": bought, "ticker": ticker, "amount": amount,
-            })
+                raise ValueError(f"Row {row_number}: {exc}") from exc
+            if "action" not in row:
+                trade.pop("action")
+            groups.setdefault(name, []).append(trade)
             if len(groups) > MAX_PORTFOLIOS:
                 raise ValueError("Upload up to five portfolios per comparison.")
     except (UnicodeDecodeError, csv.Error) as exc:
-        raise ValueError("Upload a valid UTF-8 purchase-history CSV.") from exc
+        raise ValueError("Upload a valid UTF-8 transaction CSV.") from exc
     if not groups:
-        raise ValueError("The CSV does not contain any valid purchase records.")
+        raise ValueError("The CSV does not contain any transactions.")
     return groups
+
+
+def export_transaction_csv(portfolios: dict[str, list[dict]]) -> bytes:
+    """Serialize validated trades, retaining portfolio names and input units."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["Portfolio", "Date", "Ticker", "Action", "Amount"])
+    for name, trades in portfolios.items():
+        for row in trades:
+            writer.writerow([
+                name, row["date"].isoformat(), row["ticker"], row.get("action", "BUY"),
+                format(Decimal(str(row["amount"])), "f"),
+            ])
+    return output.getvalue().encode("utf-8-sig")
 
 
 def _day_prices(prices: pd.DataFrame, through: date) -> pd.DataFrame:
@@ -123,20 +129,21 @@ def _day_prices(prices: pd.DataFrame, through: date) -> pd.DataFrame:
     return data
 
 
-def _execute_day(bought: date, data: pd.DataFrame, ticker: str) -> pd.Timestamp:
-    eligible = data.index[data.index >= pd.Timestamp(bought)]
-    if len(eligible) == 0 or eligible[0].date() > bought + timedelta(days=5):
+def _execute_day(trade_date: date, data: pd.DataFrame, ticker: str, action: str) -> pd.Timestamp:
+    eligible = data.index[data.index >= pd.Timestamp(trade_date)]
+    if len(eligible) == 0 or eligible[0].date() > trade_date + timedelta(days=5):
         raise HistoricalCoverageError(
-            f"{ticker}: no trading session within five days of {bought}."
+            f"{ticker}: no trading session within five days of {trade_date}."
         )
     day = eligible[0]
     if ticker not in data.columns:
         raise HistoricalCoverageError(f"No adjusted price history for {ticker}.")
     p = data.at[day, ticker]
     if pd.isna(p) or not math.isfinite(float(p)) or float(p) <= 0:
+        kind = "sale" if action == "SELL" else "purchase"
         raise HistoricalCoverageError(
-            f"{ticker}: no valid price on purchase session {day.date()}. "
-            "Purchase was not shifted to a later IPO or quote."
+            f"{ticker}: no valid price on {kind} session {day.date()}. "
+            "The trade was not shifted to a later quote."
         )
     return day
 
@@ -145,8 +152,10 @@ def _one_portfolio(
     name: str, transactions: list[dict], data: pd.DataFrame
 ) -> dict:
     orders: dict[pd.Timestamp, list[dict]] = {}
-    for order in transactions:
-        day = _execute_day(order["date"], data, order["ticker"])
+    if not transactions:
+        raise ValueError(f"{name}: add at least one transaction.")
+    for order in sorted(transactions, key=lambda trade: trade["date"]):
+        day = _execute_day(order["date"], data, order["ticker"], order.get("action", "BUY"))
         orders.setdefault(day, []).append(order)
     first = min(orders)
     calendar = data.loc[data.index >= first]
@@ -157,10 +166,11 @@ def _one_portfolio(
     growth = 100.0
     spy_growth = 100.0
     invested = 0.0
+    cash = 0.0
     rows = []
     for day, bar in calendar.iterrows():
         # Never substitute a stale price for an active holding.
-        current = 0.0
+        current = cash
         for ticker, quantity in shares.items():
             if quantity == 0:
                 continue
@@ -177,9 +187,27 @@ def _one_portfolio(
             spy_growth *= spy_before / prev_spy
         cash_in = 0.0
         for order in orders.get(day, []):
-            p = float(bar[order["ticker"]])
-            shares[order["ticker"]] += order["amount"] / p
-            cash_in += order["amount"]
+            ticker = order["ticker"]
+            price = float(bar[ticker])
+            amount = order["amount"]
+            if order.get("action", "BUY") == "SELL":
+                held_value = shares[ticker] * price
+                if math.isclose(amount, held_value, rel_tol=1e-9):
+                    cash += held_value
+                    shares[ticker] = 0.0
+                elif amount <= held_value:
+                    shares[ticker] -= amount / price
+                    cash += amount
+                else:
+                    raise HistoricalCoverageError(
+                        f"{name}: the {ticker} sale on {day.date()} exceeds the "
+                        f"modeled position value of {held_value:,.4g} units."
+                    )
+            else:
+                cash_used = min(cash, amount)
+                cash -= cash_used
+                cash_in += amount - cash_used
+                shares[ticker] += amount / price
         invested += cash_in
         spy_shares += cash_in / float(bar["SPY"])
         prev_value = current + cash_in
@@ -192,11 +220,11 @@ def _one_portfolio(
     return {
         "name": name, "series": series, "start": first.date(),
         "end": calendar.index[-1].date(), "invested": invested,
-        "ending_value": prev_value, "net_profit": prev_value - invested,
+        "ending_value": prev_value, "ending_cash": cash, "net_profit": prev_value - invested,
         "spy_ending_value": prev_spy, "spy_profit": prev_spy - invested,
         "since_inception_return_pct": growth - 100.0,
         "spy_since_inception_pct": spy_growth - 100.0,
-        "purchase_count": len(transactions),
+        "purchase_count": sum(t.get("action", "BUY") == "BUY" for t in transactions),
     }
 
 
@@ -206,9 +234,8 @@ def simulate_purchase_history(
     """Time-weight daily returns, excluding same-day external contributions.
 
     For comparisons, rebase each strategy to 100 on the SAME first shared
-    trading session. SPY is funded on each portfolio's identical buy dates.
-    Invested/value/profit figures use input units; they are NOT actual USD
-    when users scale their contributions for privacy.
+    trading session. SPY receives the same external contributions as the portfolio.
+    Sales release cash for later buys. Amounts use the ledger's input units.
     """
     if not portfolios or len(portfolios) > MAX_PORTFOLIOS:
         raise ValueError("Provide between one and five purchase portfolios.")
@@ -246,6 +273,7 @@ def simulate_purchase_history(
             "Excess return (pp)": pct - spy_pct,
             "Invested (units)": outcome["invested"],
             "Ending value (units)": outcome["ending_value"],
+            "Ending cash (units)": outcome["ending_cash"],
             "Profit (units)": outcome["net_profit"],
             "SPY profit (units)": outcome["spy_profit"],
         })

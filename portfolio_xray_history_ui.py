@@ -194,14 +194,17 @@ def render_historical_returns(
 ) -> None:
     """Compare a single loaded X-Ray or 2–5 saved portfolios, on demand."""
     st.markdown("#### HISTORICAL PORTFOLIO RETURNS")
+    source_key = "portfolio_xray_historical_source"
+    if st.session_state.get(source_key) == "Purchase History CSV":
+        st.session_state[source_key] = "Transaction History"
     source = st.selectbox(
         "Return calculation method",
-        ["Purchase History CSV", "Allocation Simulation"],
-        key="portfolio_xray_historical_source",
-        help="Purchase History uses individual buy dates and invested dollars. "
+        ["Transaction History", "Allocation Simulation"],
+        key=source_key,
+        help="Transaction History uses dated buys and sells. "
              "Allocation Simulation models a hypothetical fixed starting allocation.",
     )
-    if source == "Purchase History CSV":
+    if source == "Transaction History":
         from portfolio_xray_purchase_ui import render_purchase_history
         render_purchase_history()
         return

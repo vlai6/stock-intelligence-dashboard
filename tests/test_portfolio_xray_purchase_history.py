@@ -18,7 +18,7 @@ for file in (
     ast.parse((ROOT / file).read_text(encoding="utf-8"), filename=file)
 
 from portfolio_xray_purchase_history import (
-    parse_purchase_csv, simulate_purchase_history,
+    export_transaction_csv, parse_purchase_csv, simulate_purchase_history,
 )
 from portfolio_xray_history import HistoricalCoverageError
 
@@ -141,4 +141,54 @@ weekend_prices = pd.DataFrame(
 weekend_result = simulate_purchase_history(weekend, weekend_prices, date(2025, 1, 7))
 assert weekend_result["outcomes"]["Uploaded Portfolio"]["start"] == date(2025, 1, 6)
 
-print("PASS: purchase CSV validation, cash-flow-adjusted returns, matched SPY, common windows")
+# Sale proceeds remain as cash and fund later buys on the same day.
+trades = parse_purchase_csv(
+    b"Date,Ticker,Action,Amount\n"
+    b"2025-01-02,SPY,BUY,100\n"
+    b"2025-01-03,SPY,SELL,55\n"
+    b"2025-01-03,NVDA,BUY,40\n"
+)
+assert parse_purchase_csv(export_transaction_csv(trades)) == trades
+rotated = simulate_purchase_history(trades, prices, date(2025, 1, 6))
+outcome = rotated["outcomes"]["Uploaded Portfolio"]
+assert abs(outcome["ending_cash"] - 15) < 1e-9
+assert abs(outcome["ending_value"] - 145) < 1e-9
+assert abs(outcome["invested"] - 100) < 1e-9
+assert abs(outcome["spy_profit"]) < 1e-9
+assert abs(outcome["since_inception_return_pct"] - 45) < 1e-9
+assert abs(outcome["series"]["Portfolio"].iloc[1] - 110) < 1e-9
+
+# A complete sale removes the position from subsequent coverage checks.
+sold = parse_purchase_csv(
+    b"Date,Ticker,Buy/Sell,Amount\n"
+    b"2025-01-02,NVDA,Buy,100\n"
+    b"2025-01-03,NVDA,Sell,80\n"
+)
+flat_cash = simulate_purchase_history(sold, missing, date(2025, 1, 6))
+assert flat_cash["outcomes"]["Uploaded Portfolio"]["ending_cash"] == 80
+assert abs(flat_cash["summary"].iloc[0]["Common-period return %"] + 20) < 1e-9
+
+# A buy uses sale proceeds first and matches only its shortfall in SPY.
+shortfall = parse_purchase_csv(
+    b"Date,Ticker,Action,Amount\n"
+    b"2025-01-02,SPY,BUY,100\n"
+    b"2025-01-03,SPY,SELL,55\n"
+    b"2025-01-03,NVDA,BUY,75\n"
+)
+shortfall_outcome = simulate_purchase_history(
+    shortfall, prices, date(2025, 1, 6),
+)["outcomes"]["Uploaded Portfolio"]
+assert abs(shortfall_outcome["invested"] - 120) < 1e-9
+assert abs(shortfall_outcome["spy_ending_value"] - (100 + 20 / 110 * 100)) < 1e-9
+
+oversold = parse_purchase_csv(
+    b"Date,Ticker,Action,Amount\n2025-01-02,NVDA,BUY,100\n2025-01-03,NVDA,SELL,90\n"
+)
+try:
+    simulate_purchase_history(oversold, prices, date(2025, 1, 6))
+except HistoricalCoverageError as exc:
+    assert "sale" in str(exc) and "exceeds the modeled position" in str(exc)
+else:
+    raise AssertionError("A sale that exceeds the position was accepted.")
+
+print("PASS: transaction CSV round trips, sales, cash reuse, contribution matching, and price coverage")
