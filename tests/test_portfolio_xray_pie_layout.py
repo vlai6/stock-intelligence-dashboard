@@ -52,8 +52,8 @@ assert 'portfolio_png_filename(chart_portfolio_name)' in ui_source
 assert 'with st.popover("Adjust pie chart")' not in ui_source
 assert '_pie_domain(90, "Higher", bool(chart_title))' in ui_source
 assert 'with editor_col:\n        _render_holdings_sources(sources)' in ui_source
-assert 'current_col, comparison_col = st.columns(2, gap="small")' in ui_source
-assert 'with current_col:' in ui_source
-assert 'with comparison_col:' in ui_source
+assert 'st.columns(1 + len(comparisons), gap="small")' in ui_source
+assert 'with chart_columns[0]:' in ui_source
+assert 'with chart_columns[index]:' in ui_source
 
 print("PASS: adjustable X-Ray pie domains, isolated saved title and PNG naming")

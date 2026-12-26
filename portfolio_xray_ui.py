@@ -306,43 +306,54 @@ def _render_holdings_sources(portfolios: list[tuple[str, list[dict]]]) -> None:
         st.markdown("[TickerInside](https://tickerinside.com) (CC BY 4.0).")
 
 
-def _select_comparison(signature, active_name):
-    """Render the comparison controls and return the matching saved analysis."""
+def _select_comparisons(signature, active_name):
+    """Return analyzed comparisons matching the selected saved allocations."""
     state = st.session_state
     saved = state.get(SAVED_NS + "portfolios", {})
     names = [name for name in saved if name != active_name]
     with st.expander("Compare distributions"):
         if not names:
             st.caption("Save another portfolio to compare its distribution.")
-            return
+            return []
         selection_key = "portfolio_xray_compare_selection"
-        if state.get(selection_key) not in names:
-            state.pop(selection_key, None)
-        name = st.selectbox(
-            "Saved portfolio", names, index=None, key=selection_key,
-            placeholder="Select a portfolio to compare",
+        limit = 2
+        previous_selection = state.get(selection_key)
+        # Migrate the previous single-portfolio selector and drop deleted portfolios.
+        if isinstance(previous_selection, str):
+            previous_selection = [previous_selection]
+        valid_selection = [name for name in (previous_selection or []) if name in names][:limit]
+        if state.get(selection_key) != valid_selection:
+            state[selection_key] = valid_selection
+        selected = st.multiselect(
+            "Saved portfolios", names, key=selection_key, max_selections=limit,
+            placeholder="Select up to two portfolios",
         )
         clicked = st.button(
-            "Compare distributions", disabled=name is None,
+            "Compare distributions", disabled=not selected,
             key="portfolio_xray_compare_button",
         )
-        if name is None:
-            return
-        positions = saved[name]
-        unit = state.get(SAVED_NS + "units", {}).get(name, "usd")
-        comparison_signature = (signature, name, unit, allocation_signature(positions))
+        if not selected:
+            return []
+        units = state.get(SAVED_NS + "units", {})
+        selections = tuple(
+            (name, units.get(name, "usd"), allocation_signature(saved[name]))
+            for name in selected
+        )
+        comparison_signature = (signature, selections)
         if clicked:
             state.pop("portfolio_xray_comparison", None)
             try:
-                with st.spinner("Loading ETF holdings for the comparison…"):
-                    result = _analyze(positions)
-                state["portfolio_xray_comparison"] = (comparison_signature, result)
+                with st.spinner("Loading ETF holdings for comparison…"):
+                    results = [
+                        (name, unit, _analyze(saved[name])) for name, unit, _ in selections
+                    ]
+                state["portfolio_xray_comparison"] = (comparison_signature, results)
             except Exception as exc:
                 st.error(str(exc))
         comparison = state.get("portfolio_xray_comparison")
         if comparison and comparison[0] == comparison_signature:
-            return name, unit, comparison[1]
-    return None
+            return comparison[1]
+    return []
 
 
 def _render_xray_editor() -> None:
@@ -481,23 +492,22 @@ def render_portfolio_xray() -> tuple | None:
         rows, info = st.session_state["portfolio_xray_results"]
         name = loaded_portfolio_chart_name()
         sources = [(name or "Current portfolio", info["sources"])]
-        comparison = _select_comparison(signature, name)
-        if comparison is None:
-            current_col = st.container()
-        else:
-            current_col, comparison_col = st.columns(2, gap="small")
-        with current_col:
+        comparisons = _select_comparisons(signature, name)
+        chart_columns = (
+            st.columns(1 + len(comparisons), gap="small") if comparisons else [st.container()]
+        )
+        with chart_columns[0]:
             colors = _render_distribution(
                 rows, info, signature[0], name, chart_key="portfolio_xray_current_chart",
-                fallback_title="Current portfolio" if comparison is not None else None,
+                fallback_title="Current portfolio" if comparisons else None,
             )
-        if comparison is not None:
+        for index, comparison in enumerate(comparisons, start=1):
             comparison_name, comparison_unit, (comparison_rows, comparison_info) = comparison
             sources.append((comparison_name, comparison_info["sources"]))
-            with comparison_col:
-                _render_distribution(
+            with chart_columns[index]:
+                colors = _render_distribution(
                     comparison_rows, comparison_info, comparison_unit, comparison_name,
-                    chart_key="portfolio_xray_compare_chart", shared_colors=colors,
+                    chart_key=f"portfolio_xray_compare_chart_{index}", shared_colors=colors,
                 )
     with editor_col:
         _render_holdings_sources(sources)
