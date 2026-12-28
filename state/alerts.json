@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "last_email": {
-    "sent_at": "2026-12-24T14:41:42.100920-05:00",
-    "scan_started_at": "2026-12-24T14:38:12.887803-05:00",
+    "sent_at": "2026-12-28T08:33:19.773086-05:00",
+    "scan_started_at": "2026-12-28T08:31:02.422508-05:00",
     "stocks": [
       {
         "ticker": "NOW",
@@ -24,6 +24,14 @@
         "ticker": "NVR",
         "session": "2026-12-24",
         "z_score": -3.4065,
+        "bucket": "10-25B",
+        "alert_level": "-3σ",
+        "new_or_worsened": false
+      },
+      {
+        "ticker": "WSO-B",
+        "session": "2026-12-24",
+        "z_score": -3.1274,
         "bucket": "10-25B",
         "alert_level": "-3σ",
         "new_or_worsened": false
@@ -69,14 +77,12 @@
         "new_or_worsened": false
       }
     ],
-    "displayed_count": 8,
-    "total_active_signals": 8,
+    "displayed_count": 9,
+    "total_active_signals": 9,
     "new_or_worsened_count": 0,
     "scan_complete": false,
     "failed_buckets": [
-      "2-5B",
-      "5-10B",
-      "10-25B"
+      "5-10B"
     ]
   }
 }
