@@ -1,85 +1,77 @@
 {
   "schema_version": 2,
   "last_email": {
-    "sent_at": "2026-12-29T08:35:37.841413-05:00",
-    "scan_started_at": "2026-12-29T08:31:00.506086-05:00",
+    "sent_at": "2026-12-30T08:36:02.523496-05:00",
+    "scan_started_at": "2026-12-30T08:31:23.342789-05:00",
     "stocks": [
       {
         "ticker": "NOW",
-        "session": "2026-12-28",
-        "z_score": -3.2306,
+        "session": "2026-12-29",
+        "z_score": -3.1989,
         "bucket": "50B+",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "INTU",
-        "session": "2026-12-28",
-        "z_score": -3.0053,
+        "session": "2026-12-29",
+        "z_score": -3.0141,
         "bucket": "50B+",
         "alert_level": "-3σ",
-        "new_or_worsened": true
-      },
-      {
-        "ticker": "CDNS",
-        "session": "2026-12-28",
-        "z_score": -2.7569,
-        "bucket": "50B+",
-        "alert_level": "-2.75σ",
-        "new_or_worsened": true
+        "new_or_worsened": false
       },
       {
         "ticker": "NVR",
-        "session": "2026-12-28",
-        "z_score": -3.4085,
+        "session": "2026-12-29",
+        "z_score": -3.4789,
         "bucket": "10-25B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "DKS",
-        "session": "2026-12-28",
-        "z_score": -3.1369,
+        "session": "2026-12-29",
+        "z_score": -3.1818,
         "bucket": "10-25B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "LPLA",
-        "session": "2026-12-28",
-        "z_score": -3.0117,
+        "session": "2026-12-29",
+        "z_score": -3.1057,
         "bucket": "10-25B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "WSO-B",
-        "session": "2026-12-28",
-        "z_score": -3.0107,
+        "session": "2026-12-29",
+        "z_score": -3.0036,
         "bucket": "10-25B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "POST",
-        "session": "2026-12-28",
-        "z_score": -3.3064,
+        "session": "2026-12-29",
+        "z_score": -3.3529,
         "bucket": "2-5B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       },
       {
         "ticker": "DOX",
-        "session": "2026-12-28",
-        "z_score": -3.2445,
+        "session": "2026-12-29",
+        "z_score": -3.2303,
         "bucket": "2-5B",
         "alert_level": "-3σ",
         "new_or_worsened": false
       }
     ],
-    "displayed_count": 9,
-    "total_active_signals": 9,
-    "new_or_worsened_count": 2,
+    "displayed_count": 8,
+    "total_active_signals": 8,
+    "new_or_worsened_count": 0,
     "scan_complete": false,
     "failed_buckets": [
       "5-10B"
